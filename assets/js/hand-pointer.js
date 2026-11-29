@@ -1,10 +1,9 @@
 import { handKeyboard } from './hand-keyboard.js';
 import { navigationSurface, moveSurface } from './hand-navigation.js';
 
-// The central 60% of the camera frame covers the viewport. Keep the
-// overshoot for captured drags; only the cursor and hit test stop at the edge.
-export function screenCoordinate(value, size) {
-    return (value - 0.2) * size / 0.6;
+// Keep overshoot for captured drags. Only the visible cursor stops at the edge.
+export function screenCoordinate(value, size, travel = 0.6) {
+    return (0.5 + (value - 0.5) / travel) * size;
 }
 
 function edge(value, size) {
@@ -15,7 +14,9 @@ function handPoint(points, aspect) {
     const distance = (a, b) => Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y);
     const palm = Math.max(distance(5, 17), distance(0, 9) * 0.8);
     if (palm < 0.035) return null;
-    return { x: screenCoordinate(1 - points[8].x, innerWidth), y: screenCoordinate(points[8].y, innerHeight),
+    return { x: screenCoordinate(1 - points[8].x, innerWidth, 0.52), y: screenCoordinate(points[8].y, innerHeight),
+        gripX: screenCoordinate(1 - (points[4].x + points[12].x) / 2, innerWidth, 0.52),
+        gripY: screenCoordinate((points[4].y + points[12].y) / 2, innerHeight),
         gap: distance(4, 8) / palm, middleGap: distance(4, 12) / palm,
         wrist: points[0] };
 }
@@ -84,7 +85,7 @@ export function createHandPointer() {
     cursor.append(tooltip);
     let hover = null, closingTarget = null;
     const styled = new WeakSet([document]);
-    let position, press, choices, pair, wrist, armed = false, middleArmed = false;
+    let position, press, choices, pair, grip, wrist, armed = false, middleArmed = false;
 
     function setHover(next) {
         const previous = hover;
@@ -178,10 +179,25 @@ export function createHandPointer() {
         setHover(null);
         closingTarget = null;
         cursor.remove();
-        cursor.classList.remove('two-hands', 'pinched');
-        pair = null;
+        cursor.classList.remove('two-hands', 'transforming', 'pinched');
+        pair = grip = null;
         press = position = wrist = null;
         armed = middleArmed = false;
+    }
+
+    function transform(gesture, x, y, span, zoomThreshold) {
+        showCursor(x, y);
+        cursor.classList.add('transforming', 'pinched');
+        const local = capturedPoint(gesture.surface.ownerDocument, x, y);
+        let dx = local.x - gesture.x, dy = local.y - gesture.y, scale = span / gesture.span;
+        if (Math.hypot(dx, dy) < 3) dx = dy = 0;
+        if (Math.abs(Math.log(scale)) < zoomThreshold) scale = 1;
+        if (dx || dy || scale !== 1) {
+            moveSurface(gesture.surface, { x: gesture.x, y: gesture.y, dx, dy, scale });
+            gesture.x += dx;
+            gesture.y += dy;
+            if (scale !== 1) gesture.span = span;
+        }
     }
 
     function updatePair(a, b) {
@@ -199,18 +215,8 @@ export function createHandPointer() {
             reset();
             return true;
         }
-        showCursor(x, y);
-        cursor.classList.add('two-hands', 'pinched');
-        const local = capturedPoint(pair.surface.ownerDocument, x, y);
-        let dx = local.x - pair.x, dy = local.y - pair.y, scale = span / pair.span;
-        if (Math.hypot(dx, dy) < 3) dx = dy = 0;
-        if (Math.abs(Math.log(scale)) < 0.018) scale = 1;
-        if (dx || dy || scale !== 1) {
-            moveSurface(pair.surface, { x: pair.x, y: pair.y, dx, dy, scale });
-            pair.x += dx;
-            pair.y += dy;
-            if (scale !== 1) pair.span = span;
-        }
+        cursor.classList.add('two-hands');
+        transform(pair, x, y, span, 0.018);
         return true;
     }
 
@@ -227,15 +233,23 @@ export function createHandPointer() {
     function update(hands, aspect) {
         const points = hands.map(hand => handPoint(hand, aspect)).filter(Boolean);
         if (!points.length) { reset(true); return; }
-        if (points.length === 2 && updatePair(points[0], points[1])) return;
+        if (!grip && points.length === 2 && updatePair(points[0], points[1])) return;
         if (pair) reset();
         // MediaPipe can reorder detections. A resting second hand should not steal the pointer.
         if (points.length === 2 && wrist) {
             const distance = p => Math.hypot(p.wrist.x - wrist.x, p.wrist.y - wrist.y);
             if (distance(points[1]) < distance(points[0])) points.reverse();
         }
-        const { x, y, gap, middleGap } = points[0];
+        const { x, y, gap, middleGap, gripX, gripY } = points[0];
         wrist = points[0].wrist;
+        // Anchor on the thumb/middle grip so curling the index finger only zooms.
+        // A minimum span keeps small landmark errors from jumping the scale near contact.
+        const span = Math.max(0.28, gap);
+        if (grip) {
+            if (middleGap > pinchOpen || !grip.surface.isConnected) reset(true);
+            else transform(grip, gripX + grip.offsetX, gripY + grip.offsetY, span, 0.045);
+            return;
+        }
         position = position ? { x: position.x + (x - position.x) * 0.7, y: position.y + (y - position.y) * 0.7 } : { x, y };
         let hit = hitAt(position.x, position.y);
         if (!hit.element || (press && !press.element.isConnected)) { reset(); return; }
@@ -252,11 +266,22 @@ export function createHandPointer() {
             clickTarget(hit.doc.elementFromPoint(closingTarget.x, closingTarget.y)) !== closingTarget.target)) {
             closingTarget = null;
         }
-        const zoom = middleArmed && middleGap < 0.24 && gap > pinchOpen && navigationSurface(hit.element);
-        if (!press && armed && (gap < pinchClosed || zoom)) {
+        if (!press && middleArmed && middleGap < pinchClosed && gap > pinchOpen) {
+            const surface = navigationSurface(hit.element);
+            if (surface) {
+                grip = { surface, ...capturedPoint(hit.doc, position.x, position.y), span,
+                    offsetX: position.x - gripX, offsetY: position.y - gripY };
+                setHover(null);
+                closingTarget = null;
+                closeChoices();
+                transform(grip, position.x, position.y, span, 0.045);
+                return;
+            }
+        }
+        if (!press && armed && gap < pinchClosed) {
             // Fingers curl toward the thumb at pinch onset. Latch the last hovered
             // control when the fingertip shifts just outside it during that frame.
-            if (!zoom && closingTarget) hit = { ...closingTarget, element: closingTarget.target };
+            if (closingTarget) hit = { ...closingTarget, element: closingTarget.target };
             closingTarget = null;
             const origin = capturedPoint(hit.doc, position.x, position.y);
             press = { ...hit, ...origin, last: origin, target: clickTarget(hit.element), scroll: scrollContainer(hit.element),
@@ -264,16 +289,14 @@ export function createHandPointer() {
             setHover({ ...hit, target: press.target });
             if (choices && !choices.contains(hit.element)) closeChoices();
             if (press.target.matches?.('input[type="range"]:enabled')) moveSlider(press.target, hit);
-            press.zoom = Boolean(zoom);
-            press.surface = zoom || hit.element.closest('.input-overlay, #viewport');
-            if (press.zoom) middleArmed = false;
+            press.surface = hit.element.closest('.input-overlay, #viewport');
             if (press.surface) press.scene = false;
             if (press.scene) {
                 dispatch(press.element, 'pointerdown', hit, 1);
                 dispatch(press.element, 'mousedown', hit, 1);
             }
         }
-        const released = press?.zoom ? middleGap > pinchOpen : gap > pinchOpen;
+        const released = gap > pinchOpen;
         cursor.classList.toggle('pinched', Boolean(press && !released));
         if (!press) {
             setHover(closingTarget || { ...hit, target: clickTarget(hit.element) });
@@ -288,7 +311,6 @@ export function createHandPointer() {
         if (!released && travel > slop) down.dragged = true;
         if (released) {
             press = null;
-            if (down.zoom) { armed = false; return; }
             if (down.dragged && down.surface?.matches('.input-overlay') && !down.surface.parentElement.isZoomed?.()) {
                 const dx = local.x - down.x, dy = local.y - down.y;
                 const app = down.doc.defaultView?.galleryApp;
@@ -322,9 +344,7 @@ export function createHandPointer() {
         } else if (down.dragged) {
             if (down.surface) {
                 const dx = local.x - down.last.x, dy = local.y - down.last.y;
-                const motion = !down.zoom ? { dx, dy, scale: 1 }
-                    : { dx: 0, dy: 0, scale: Math.exp(-dy * 3 / down.doc.documentElement.clientHeight) };
-                moveSurface(down.surface, { ...motion, x: down.x, y: down.y });
+                moveSurface(down.surface, { dx, dy, scale: 1, x: down.x, y: down.y });
             } else if (down.scene) {
                 dispatch(down.element, 'pointermove', local, 1);
                 dispatch(down.element, 'mousemove', local, 1);

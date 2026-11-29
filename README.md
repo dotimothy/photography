@@ -20,7 +20,7 @@ Choose **Galleries** to open the 2D gallery wall. This walkthrough enters Astron
 
 Allow webcam access on arrival. The hand icon at the bottom left shows **ON** when tracking is ready. Point with your index finger. When the control is outlined, pinch your thumb and index finger and release to click. Icons with tooltips show their labels while you point. Hold the pinch and drag to scroll, rotate the 3D scene, or pan a magnified photo. On an unzoomed album photo, drag left or right to browse. Pinch a text or number field to open the on-screen keyboard.
 
-Pinch with both hands over the scene or photo. Spread them to zoom in, bring them together to zoom out, or move them together to pan. You can also zoom with one hand by pinching your thumb and middle finger and moving up or down. The middle 60% of the webcam frame covers the whole screen. A held drag keeps moving past the screen edge.
+To zoom with one hand, point at a photo or the scene and touch your thumb to your middle finger. Keep them touching and spread your index finger away from your thumb to zoom in, or curl it closer to zoom out. Move the same hand to pan, even while zooming. Release your middle finger to return to pointing. Two-hand zoom is also available: pinch with each hand and move them apart, together, or sideways. The center 52% of the webcam width and 60% of its height cover the whole screen. A held drag keeps moving past the screen edge.
 
 Open the menu and choose **Settings → Controls** to adjust startup or choose **Auto (GPU First)**, **GPU**, or **CPU**. Auto falls back to CPU if GPU tracking fails.
 

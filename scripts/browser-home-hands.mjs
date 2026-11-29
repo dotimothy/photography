@@ -35,15 +35,17 @@ try {
                     return { close() {}, setOptions(options) { window.testHandLimit = options.numHands; }, detectForVideo() {
                         if (delegate === 'GPU' && window.failGPUFrame) throw Error('GPU context lost');
                         const input = window.testHand;
+                        window.detectedTestHand = input;
                         const hands = !input ? [] : Array.isArray(input) ? input : [input];
                         const landmarks = hands.slice(0, window.testHandLimit).map(hand => {
                             const points = Array.from({ length: 21 }, () => ({ x: hand.x, y: 0.5 }));
                             points[5].x += 0.05; points[17].x -= 0.05;
                             points[8].x += hand.pinch ? 0.01 : 0.08;
                             if (hand.tip) {
-                                points[8] = hand.tip;
+                                points[8] = { ...hand.tip };
                                 points[4] = { x: hand.tip.x + (hand.pinch ? 0.01 : 0.08), y: hand.tip.y };
                                 points[12] = { x: points[4].x + (hand.middle ? 0.01 : 0.09), y: hand.tip.y };
+                                if (hand.spread !== undefined) points[8].x = points[4].x - hand.spread;
                             }
                             return points;
                         });
@@ -58,13 +60,13 @@ try {
     assert.equal(await launcher.getAttribute('aria-expanded'), 'false');
     const box = await launcher.boundingBox();
     assert.ok(box.x < 25 && box.y + box.height > 770);
-    async function point(x, y, pinch, middle = false) {
-        await page.evaluate(({x,y,pinch,middle}) => {
-            window.testHand = { x: 0.5, tip: { x: 0.8 - x * 0.6 / innerWidth, y: 0.2 + y * 0.6 / innerHeight }, pinch, middle };
-        }, {x,y,pinch,middle});
+    async function point(x, y, pinch, middle = false, spread) {
+        await page.evaluate(({x,y,pinch,middle,spread}) => {
+            window.testHand = { x: 0.5, tip: { x: 0.76 - x * 0.52 / innerWidth, y: 0.2 + y * 0.6 / innerHeight }, pinch, middle, spread };
+        }, {x,y,pinch,middle,spread});
         await page.waitForFunction(({ x, y, pinch }) => {
             const cursor = document.querySelector('.hand-cursor');
-            return cursor?.classList.contains('pinched') === pinch &&
+            return window.detectedTestHand === window.testHand && cursor?.classList.contains('pinched') === pinch &&
                 Math.hypot(parseFloat(cursor.style.left) - Math.max(0, Math.min(innerWidth - 1, x)), parseFloat(cursor.style.top) - Math.max(0, Math.min(innerHeight - 1, y))) < 3;
         }, { x, y, pinch: pinch || middle });
     }
@@ -155,6 +157,19 @@ try {
     await point(cx - 45, cy, true);
     await point(cx - 45, cy, false);
     await page.waitForFunction(i => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex !== i, before);
+    const photoContainer = album.locator('#full-image-container');
+    const selectedIndex = await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
+    await point(cx, cy, false);
+    await point(cx, cy, false, true);
+    await point(cx + 12, cy, false, true, 0.14);
+    assert.ok(await photoContainer.evaluate(el => el.isZoomed()));
+    await point(cx + 12, cy, false, true, 0.02);
+    assert.equal(await photoContainer.evaluate(el => el.isZoomed()), false);
+    // Release the middle finger while the index is still curled. It must not start a click or swipe.
+    await page.evaluate(() => { window.testHand = { ...window.testHand, middle: false }; });
+    await page.waitForFunction(() => !document.querySelector('.hand-cursor.pinched'));
+    await point(cx + 12, cy, false);
+    assert.equal(await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex), selectedIndex);
     await page.getByRole('button', { name: 'Stop Camera', exact: true }).click();
     assert.equal(await page.evaluate(() => testStreams[0].getVideoTracks()[0].readyState), 'ended');
     // Older builds saved Stop Camera for the entire tab. A fresh home page should try again.
@@ -231,18 +246,23 @@ try {
     async function pair(x, y, span, pinch, reverse = false) {
         await page.evaluate(({ x, y, span, pinch, reverse }) => {
             const hands = [x - span / 2, x + span / 2].map(px => ({ x: 0.5, pinch,
-                tip: { x: 0.8 - px * 0.6 / innerWidth, y: 0.2 + y * 0.6 / innerHeight } }));
+                tip: { x: 0.76 - px * 0.52 / innerWidth, y: 0.2 + y * 0.6 / innerHeight } }));
             window.testHand = reverse ? hands.reverse() : hands;
         }, { x, y, span, pinch, reverse });
         await page.waitForFunction(pinch => window.portfolioHandControls.status.startsWith('Two Hands Detected') && Boolean(document.querySelector('.hand-cursor.two-hands.pinched')) === pinch, pinch);
     }
     const distance = () => page.evaluate(() => camera.position.distanceTo(controls.target));
     const beforeZoom = await distance();
+    const initialTarget = await page.evaluate(() => controls.target.toArray());
     await point(180, 420, false);
     await point(180, 420, false, true);
-    await point(180, 370, false, true);
-    await point(180, 370, false);
-    assert.ok(await distance() < beforeZoom);
+    await point(180, 420, false, true, 0.13);
+    assert.ok(await distance() < beforeZoom * 0.85);
+    assert.deepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
+    await point(202, 390, false, true, 0.07);
+    assert.ok(await distance() > beforeZoom * 1.05);
+    assert.notDeepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
+    await point(202, 390, false);
 
     await pair(180, 330, 90, false);
     await pair(180, 330, 90, true);
@@ -257,7 +277,14 @@ try {
     await page.evaluate(() => { window.testHand = null; window.handleNav('portfolios/astronomy/index.html', true, true); });
     const galleryMenu = album.locator('#controls-toggle');
     await galleryMenu.waitFor();
-    // Tap the actual gallery menu through its same-origin frame.
+    // Wait until the sliding frame is in place and the gallery has uncovered its menu.
+    await page.waitForFunction(() => {
+        const frame = document.querySelector('#exhibit-iframe');
+        const menu = frame.contentDocument?.getElementById('controls-toggle');
+        if (!menu || Math.abs(frame.getBoundingClientRect().top) > 0.5) return false;
+        const rect = menu.getBoundingClientRect();
+        return menu.contains(frame.contentDocument.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    });
     const menuBox = await galleryMenu.boundingBox();
     const mx = menuBox.x + menuBox.width / 2, my = menuBox.y + menuBox.height / 2;
     await point(mx, my, false);

@@ -4,7 +4,7 @@
     z-index: 610;
     left: var(--pc-left, 12px);
     top: calc(var(--pc-top, 12px) + 56px);
-    width: clamp(118px, 16vw, 176px);
+    width: min(clamp(142px, 20vw, 216px), calc(100% - 24px));
     box-sizing: border-box;
     display: grid;
     gap: 5px;
@@ -89,8 +89,6 @@ body:has(#home-controls) > .hand-launcher { z-index: 4200; }
 .hand-settings-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .hand-settings-tabs button { min-height: 44px; }
 .hand-settings-tabs [aria-pressed="true"] { color: #93f1ff; border-bottom: 2px solid currentColor; }
-.hand-camera-settings { border: 0; margin: 16px 0 0; padding: 0; min-width: 0; }
-.hand-camera-settings legend { font-weight: 600; }
 .hand-choices {
     position: fixed;
     inset: auto;
@@ -106,7 +104,27 @@ body:has(#home-controls) > .hand-launcher { z-index: 4200; }
 }
 .hand-choices button { display: block; min-height: 44px; width: 100%; background: transparent; color: inherit; border: 0; text-align: left; }
 .hand-choices button[aria-pressed="true"] { color: #93f1ff; }
-[data-hand-settings] { color-scheme: dark; }
+[data-hand-settings] {
+    color-scheme: dark;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+    align-items: start;
+    gap: 30px 36px;
+    padding-block: 12px 20px;
+}
+[data-hand-settings] fieldset {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+    margin: 0;
+    padding: 16px 0 0;
+    border: 0;
+    border-top: 1px solid rgba(255,255,255,.14);
+}
+[data-hand-settings] legend { padding: 0 12px 0 0; font-weight: 600; }
+[data-hand-settings] .hand-gestures { grid-column: 1 / -1; }
+.hand-status-line { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: #adbcc7; }
+.hand-status-line [data-hand-metrics] { font-variant-numeric: tabular-nums; }
 [data-hand-settings] :is(.setting-select, .setting-input) {
     box-sizing: border-box;
     width: min(59%, 17rem);
@@ -122,24 +140,24 @@ body:has(#home-controls) > .hand-launcher { z-index: 4200; }
 }
 [data-hand-settings] :is(select, input, button):focus-visible { outline: 2px solid var(--pc-accent, #00e5ff); outline-offset: 2px; }
 [data-hand-settings] .hand-camera-settings [hidden] { display: none; }
-.hand-camera-settings { border-top: 1px solid rgba(255,255,255,.14); }
-.hand-camera-settings legend { padding-right: 10px; }
+[data-hand-settings] [data-custom-size] { display: grid; gap: 14px; }
+[data-hand-settings] [data-apply] { justify-self: start; }
 .hand-camera-current output { color: #a9dce4; font-variant-numeric: tabular-nums; text-align: right; }
 [data-hand-settings] .rendering-note:empty { display: none; }
-[data-hand-settings] .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 50px; }
+[data-hand-settings] .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 50px; margin: 0; }
 #settings-overlay .settings-tab[data-tab="controls"], .hand-settings-tabs .hand-controls-tab {
     min-width: 7rem;
     min-height: 50px;
     padding-inline: 18px;
     font-size: 16px;
 }
-.settings-modal:has(#settings-pane-controls.active) { width: min(840px, 100%); }
-#settingsModal .settings-content:has(.hand-controls-tab[aria-pressed="true"]) { width: min(540px, 100%); max-width: 100%; }
+.settings-modal:has(#settings-pane-controls.active) { width: min(920px, 100%); }
+#settingsModal .settings-content:has(.hand-controls-tab[aria-pressed="true"]) { width: min(620px, 100%); max-width: 100%; }
 @media (max-width: 360px) {
-    [data-hand-settings] .setting-row:has(.setting-select, .setting-input) { flex-direction: column; align-items: stretch; gap: 4px; margin-block: 8px; }
+    [data-hand-settings] .setting-row:has(.setting-select, .setting-input) { flex-direction: column; align-items: stretch; gap: 8px; }
     [data-hand-settings] :is(.setting-select, .setting-input) { width: 100%; }
 }
-[data-hand-settings] .rendering-note { font-size: 13px; line-height: 1.4; color: #adbcc7; }
+[data-hand-settings] .rendering-note { max-width: 65ch; margin: 0; font-size: 13px; line-height: 1.55; color: #adbcc7; }
 [data-hand-settings] button[data-apply], .hand-settings-tabs button {
     border-radius: 6px;
     color: inherit;
@@ -152,7 +170,7 @@ body:has(#home-controls) > .hand-launcher { z-index: 4200; }
 .hand-settings-tabs button[aria-pressed="true"] { border-color: #93f1ff; }
 #mode-2d[data-hand-zoom], #gallery-2d[data-hand-zoom] { overflow-x: auto; }
 #mode-2d[data-hand-zoom] .hero-container { align-self: flex-start; box-sizing: border-box; }
-.hand-cursor.two-hands { border-style: double; border-width: 4px; width: 26px; height: 26px; }
+.hand-cursor.transforming { border-style: double; border-width: 4px; width: 26px; height: 26px; background: rgba(0,20,28,.5); }
 
 .hand-keyboard {
     position: fixed;

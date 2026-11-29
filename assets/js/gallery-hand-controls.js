@@ -13,8 +13,9 @@ function autoStartEnabled() {
 }
 
 const engineKey = 'portfolioHandEngine';
-const pointerHint = 'Point with your index finger. Pinch to click, or hold and drag to scroll, rotate, or move a photo. Pinch with both hands to pan and zoom.';
-const zoomHint = 'With one hand, pinch thumb to middle finger and move up or down to zoom.';
+const pointerHint = 'Point with your index finger. Pinch thumb and index to click or drag.';
+const oneHandHint = 'Hold thumb to middle finger. Spread your index finger to zoom in or curl it toward your thumb to zoom out. Move your hand to pan.';
+const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
 function savedEngine() {
     try {
@@ -60,17 +61,24 @@ function bindTrackingSettings(owner) {
     const pane = document.querySelector('[data-hand-settings]') || gallerySettingsPane();
     if (!pane) return;
     pane.innerHTML = `
-        <label class="setting-row"><span class="setting-label">Hand Tracking</span><input type="checkbox" id="hand-tracking-active"></label>
-        <p class="rendering-note" id="hand-tracking-status" role="status"></p>
-        <p class="rendering-note" data-hand-metrics></p>
-        <label class="setting-row"><span class="setting-label">Tracking Engine</span>
-            <select class="setting-select" id="hand-tracking-engine"><option value="auto">Auto (GPU First)</option><option>GPU</option><option>CPU</option></select></label>
-        <p class="rendering-note">${pointerHint} ${zoomHint}</p>
-        <label class="setting-row"><span class="setting-label">Start On Homepage Load</span><input type="checkbox" id="hand-tracking-autostart"></label>`;
+        <fieldset><legend>Tracking</legend>
+            <div>
+                <label class="setting-row"><span class="setting-label">Hand Tracking</span><input type="checkbox" id="hand-tracking-active" aria-describedby="hand-tracking-status"></label>
+                <div class="hand-status-line"><span id="hand-tracking-status" role="status"></span><span data-hand-metrics></span></div>
+            </div>
+            <label class="setting-row"><span class="setting-label">Start On Homepage Load</span><input type="checkbox" id="hand-tracking-autostart"></label>
+            <label class="setting-row"><span class="setting-label">Tracking Engine</span>
+                <select class="setting-select" id="hand-tracking-engine"><option value="auto">Auto (GPU First)</option><option>GPU</option><option>CPU</option></select></label>
+        </fieldset>`;
     const active = pane.querySelector('#hand-tracking-active');
     const autoStart = pane.querySelector('#hand-tracking-autostart');
     const output = pane.querySelector('#hand-tracking-status');
     const syncCamera = bindCameraSettings(pane, owner);
+    pane.insertAdjacentHTML('beforeend', `<fieldset class="hand-gestures"><legend>Gestures</legend>
+        <p class="rendering-note">${pointerHint}</p>
+        <p class="rendering-note">${oneHandHint}</p>
+        <p class="rendering-note">${zoomHint}</p>
+    </fieldset>`);
     const engine = pane.querySelector('#hand-tracking-engine');
     const sync = () => {
         const tracker = owner.portfolioHandControls;
@@ -321,7 +329,7 @@ function install() {
             try { sessionStorage.setItem(choiceKey, 'on'); } catch { /* Storage is optional. */ }
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
-            hint.textContent = pointerHint;
+            hint.textContent = pointerHint + ' ' + oneHandHint;
             hint.hidden = false;
             let lastFrame = -1, frameCount = 0, intervalStart = performance.now();
             function measure(now) {

@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { screenCoordinate } from '../assets/js/hand-pointer.js';
 
-test('the center 60% of camera travel reaches both edges and retains drag overshoot', () => {
-    assert.equal(screenCoordinate(0.5, 900), 450);
-    assert.equal(screenCoordinate(0.2, 900), 0);
-    assert.ok(Math.abs(screenCoordinate(0.8, 900) - 900) < 1e-8);
-    assert.ok(screenCoordinate(0.15, 900) < 0);
-    assert.ok(screenCoordinate(0.85, 900) > 900);
+test('the active camera region covers the screen and preserves drag overshoot', () => {
+    for (const travel of [0.52, 0.6]) {
+        const start = (1 - travel) / 2, end = 1 - start;
+        assert.equal(screenCoordinate(0.5, 900, travel), 450);
+        assert.ok(Math.abs(screenCoordinate(start, 900, travel)) < 1e-8);
+        assert.ok(Math.abs(screenCoordinate(end, 900, travel) - 900) < 1e-8);
+        assert.ok(screenCoordinate(start - 0.05, 900, travel) < 0);
+        assert.ok(screenCoordinate(end + 0.05, 900, travel) > 900);
+    }
 });
 
 test('camera enumerates native sizes sharing a width and maximizes fps at the selected size', async () => {
