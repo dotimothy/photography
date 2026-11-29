@@ -1,8 +1,8 @@
 /**
  * vlmWorker.js — local model worker for TheDoInspector.
  *
- * Runs entirely off the main thread and loads models from browser storage
- * only. The page downloads model files when the visitor presses Download in
+ * Runs off the main thread and loads models from browser storage or buffers
+ * transferred by an explicit memory-only download. The page downloads model files when the visitor presses Download in
  * Settings > AI Inspector (vlm/modelStore.js); this worker never does.
  *
  * Three layers keep that true:
@@ -143,11 +143,25 @@ async function load(request) {
     const { modelId } = request;
     const started = performance.now();
 
-    if (typeof caches === 'undefined') {
-        post({ type: 'error', message: 'Browser storage is not available to background workers here, so local models cannot load.' });
-        return;
+    const buffers = request.buffers;
+    if (buffers) {
+        env.useBrowserCache = false;
+        env.useCustomCache = true;
+        env.customCache = {
+            match(url) {
+                const bytes = buffers.get(url);
+                return bytes ? new Response(bytes) : undefined;
+            },
+            put() { throw new Error('Memory-only model files are read-only'); },
+        };
+        env.backends.onnx.wasm.wasmBinary = buffers.get(RUNTIME_FILE.url);
+    } else {
+        if (typeof caches === 'undefined') {
+            post({ type: 'error', message: 'Browser storage is unavailable. Choose Memory Only in AI Settings.' });
+            return;
+        }
+        await useStoredRuntime();
     }
-    await useStoredRuntime();
 
     const plans = [request.plan, request.fallback].filter(Boolean);
     const gpuOk = plans.some(plan => plan.device === 'webgpu') ? await webgpuUsable() : false;
@@ -167,6 +181,7 @@ async function load(request) {
             processor = null; model = null; engine = null;
         }
     }
+    buffers?.clear();  // ONNX sessions and the processor now own the loaded model.
     if (!active) {
         post({ type: 'error', message: `Load failed: ${describeLoadError(failure.message)}`, blocked: blockedRequests.slice() });
         return;

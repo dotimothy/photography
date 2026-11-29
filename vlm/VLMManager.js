@@ -46,7 +46,7 @@ const MANAGER_KEY = Symbol.for('thedoshoots.vlmManager');
 const STORE_KEY = Symbol.for('thedoshoots.vlmModelStore');
 
 const DEFAULT_MODEL_ID = 'onnx-community/FastVLM-0.5B-ONNX';
-const WORKER_URL = './vlmWorker.js?v=12';
+const WORKER_URL = './vlmWorker.js?v=13';
 
 /** A loaded local model is released after this long without a question. */
 export const IDLE_RELEASE_MS = 5 * 60 * 1000;
@@ -154,7 +154,7 @@ class VLMManager {
 
     _emptyStats() {
         return {
-            backend: 'local', modelId: null, device: null, dtype: null, loaded: false, suspended: false,
+            backend: 'local', modelId: null, memoryOnly: false, downloadPercent: null, device: null, dtype: null, loaded: false, suspended: false,
             // heapMB comes from performance.memory, which Chromium exposes on pages but not in
             // workers, so it is usually null; weightsMB (bytes of model files loaded) is the
             // dependable memory figure.
@@ -192,34 +192,50 @@ class VLMManager {
         this._startLocal(modelId);
     }
 
-    /** Load from browser storage. Concurrent callers share the worker's readiness result. */
-    async load(modelId = this._modelId ?? DEFAULT_MODEL_ID) {
+    /** Load cached files, or explicitly download them for this worker when memoryOnly is set. */
+    async load(modelId = this._modelId ?? DEFAULT_MODEL_ID, { memoryOnly = false } = {}) {
         if (this._modelId !== modelId && (this._busy || this._loading)) return false;
         this.selectModel(modelId);
         if (this._ready) return true;
-        return this._startPromise ?? this._startLocal(modelId);
+        return this._startPromise ?? this._startLocal(modelId, memoryOnly);
     }
 
-    _startLocal(modelId) {
-        const attempt = this._checkAndLoad(modelId);
+    _startLocal(modelId, memoryOnly = false) {
+        const attempt = this._checkAndLoad(modelId, memoryOnly);
         this._startPromise = attempt;
         const clear = () => { if (this._startPromise === attempt) this._startPromise = null; };
         attempt.then(clear, clear);
         return attempt;
     }
 
-    async _checkAndLoad(modelId) {
-        const token = this._starting = { modelId };
+    async _checkAndLoad(modelId, memoryOnly) {
+        const token = this._starting = { modelId, controller: new AbortController() };
         let plan = null, fallback = null, downloading = false;
-        try {
-            plan = await this._store.resolve(modelId);
-            if (plan.complete && plan.device === 'webgpu') {
-                // If WebGPU fails at load time, the CPU can take over only with files already stored.
-                const cpu = await this._store.resolve(modelId, 'wasm');
-                if (cpu.complete) fallback = { device: 'wasm', dtype: cpu.dtype };
+        if (memoryOnly) {
+            this._loading = true;
+            this._setStats({ backend: 'local', modelId, memoryOnly, loaded: false, downloadPercent: 0 });
+            this._store.announce({ modelId, state: 'loading' }, { broadcast: false });
+            try {
+                plan = await this._store.downloadToMemory(modelId, token.controller, percent => {
+                    if (this._starting === token) this._setStats({ downloadPercent: percent });
+                });
+                fallback = plan.fallback;
+            } catch (error) {
+                if (this._starting !== token) return false;
+                this._failLoad(error.message);
+                throw error;
             }
-            if (!plan.complete) downloading = (await this._store.status(modelId)) === 'downloading';
-        } catch (_) { plan = null; }
+        } else {
+            try {
+                plan = await this._store.resolve(modelId);
+                if (plan.complete && plan.device === 'webgpu') {
+                    // If WebGPU fails at load time, the CPU can take over only with files already stored.
+                    const cpu = await this._store.resolve(modelId, 'wasm');
+                    if (cpu.complete) fallback = { device: 'wasm', dtype: cpu.dtype };
+                }
+                if (!plan.complete) downloading = (await this._store.status(modelId)) === 'downloading';
+            } catch (_) { plan = null; }
+        }
         if (this._starting !== token) return false;   // superseded by restart() or a backend change
         this._starting = null;
 
@@ -246,7 +262,10 @@ class VLMManager {
         this._loadStarted = Date.now();
         let worker;
         try { worker = this._worker = this._createWorker(); }
-        catch (error) { this._failLoad(error.message || 'Could not start the model worker'); return false; }
+        catch (error) {
+            this._failLoad(error.message || 'Could not start the model worker');
+            throw error;
+        }
         worker.onmessage = (e) => { if (this._worker === worker) this._dispatch(e.data); };
         worker.onerror   = (e) => {
             if (this._worker !== worker) return;
@@ -256,18 +275,26 @@ class VLMManager {
         const ready = new Promise((resolve, reject) => {
             this._finishLoad = (loaded, error) => error ? reject(error) : resolve(loaded);
         });
-        worker.postMessage({
-            type: 'load', modelId,
-            family: model?.family ?? 'smolvlm',
-            imageSplitting: false,
-            plan: { device: plan.device, dtype: plan.dtype },
-            fallback,
-        });
-        this._setStats({ backend: 'local', modelId, device: plan.device, dtype: plan.dtype, loaded: false, suspended: false });
+        try {
+            worker.postMessage({
+                type: 'load', modelId,
+                family: model?.family ?? 'smolvlm',
+                imageSplitting: false,
+                plan: { device: plan.device, dtype: plan.dtype },
+                fallback,
+                ...(memoryOnly ? { buffers: plan.buffers } : {}),
+            }, memoryOnly ? [...plan.buffers.values()] : []);
+        } catch (error) {
+            this._failLoad(error.message || 'Could not send the model files to the worker');
+            return ready;
+        }
+        this._setStats({ backend: 'local', modelId, device: plan.device, dtype: plan.dtype, memoryOnly, downloadPercent: null, weightsMB: plan.weightsMB ?? null, loaded: false, suspended: false });
         this._store.announce({ modelId, state: 'loading' }, { broadcast: false });
-        this._store.inspect?.(modelId)
-            .then((info) => { if (this._modelId === modelId) this._setStats({ weightsMB: Math.round(info.cachedBytes / 1e6) }); })
-            .catch(() => {});
+        if (!memoryOnly) {
+            this._store.inspect?.(modelId)
+                .then((info) => { if (this._modelId === modelId) this._setStats({ weightsMB: Math.round(info.cachedBytes / 1e6) }); })
+                .catch(() => {});
+        }
         return ready;
     }
 
@@ -284,6 +311,7 @@ class VLMManager {
     _stopWorker(error) {
         clearTimeout(this._releaseTimer);
         this._releaseTimer = null;
+        this._starting?.controller.abort();
         this._starting = null;
         this._finishLoad?.(false, error);
         this._finishLoad = null;
@@ -353,8 +381,14 @@ class VLMManager {
         this._ready = false;
         this._loading = false;
         this._setStats({ loaded: false, suspended: true, heapMB: null, releases: this._stats.releases + 1 });
-        this._store.announce({ modelId, state: 'downloaded' }, { broadcast: false });
+        if (!this._stats.memoryOnly) this._store.announce({ modelId, state: 'downloaded' }, { broadcast: false });
         this._emit('release', { modelId, reason });
+        return true;
+    }
+
+    cancelMemoryLoad() {
+        if (!this._stats.memoryOnly || !this._loading) return false;
+        this._resetLocal(this._modelId);
         return true;
     }
 
@@ -370,6 +404,7 @@ class VLMManager {
     /** Release a deleted model, including when another tab deletes its files. */
     _onModelState({ modelId, state }) {
         if (this._mode !== 'local' || !modelId || modelId !== this._modelId) return;
+        if (this._stats.memoryOnly && (this._ready || this._loading)) return;
         if (state === 'not-downloaded' && (this._worker || this._starting || this._suspended)) {
             // The loaded model was deleted from storage: give its memory back too.
             this._stopWorker();

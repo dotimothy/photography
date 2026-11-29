@@ -607,6 +607,8 @@
     }
 
     /* --- SETTINGS PANEL --- */
+    body.gallery-settings > :not(#settings-overlay) { display: none !important; }
+    body.gallery-settings { background: transparent; }
     .settings-overlay {
         position: fixed;
         top: 0;
@@ -1777,7 +1779,14 @@
                     <!-- Local model settings -->
                     <div id="vlm-local-settings">
                         <div class="setting-category" style="margin-top:14px;">Local Models</div>
-                        <p class="vlm-model-intro" id="vlm-model-intro">Local models run inside this browser, so photos never leave the device. Nothing is downloaded until you press Download.</p>
+                        <label class="setting-row" for="vlm-download-destination">
+                            <span class="setting-label">Download Destination</span>
+                            <select class="setting-select" id="vlm-download-destination">
+                                <option value="cache">Browser Cache</option>
+                                <option value="memory">Memory Only</option>
+                            </select>
+                        </label>
+                        <p class="vlm-model-intro" id="vlm-model-intro">Download a model below to keep its files across visits, then choose Load Model.</p>
                         <div class="vlm-storage-actions">
                             <button id="vlm-local-load-btn" type="button" class="vlm-model-btn primary">Load Model</button>
                             <button id="vlm-local-unload-btn" type="button" class="vlm-model-btn" disabled>Unload Model</button>
@@ -2022,6 +2031,7 @@
                 temperature: state.vlmTemperature,
             };
             window.dispatchEvent(new CustomEvent('vlmsettingschanged', { detail }));
+            gallerySettings?.apply(detail);
             if (typeof cameraAI !== 'undefined') { cancelCameraInspectionAI(); cameraAI.photo = null; if (uiCtx) updateUI(); }
             // Forward to the gallery iframe so its overlay/worker can react
             // (e.g. restart with a new model). Without this, model changes from
@@ -2118,6 +2128,11 @@
             // quirks) must NEVER prevent the rest of the page from booting.
             // Without this guard a thrown init3D() leaves the settings
             // dropdown unwired and the user can't switch backends.
+            if (gallerySettings) {
+                setupEventListeners();
+                openAISettings();
+                return;
+            }
             try { init3D(); } catch (e) { console.error('[init3D]', e); state.is3D = false; }
             setupEventListeners();
 
@@ -2426,6 +2441,15 @@
             refreshQueued: false,
         };
 
+        const gallerySettings = window.frameElement?.gallerySettings;
+        if (gallerySettings) {
+            window.VLM_MANUAL_INIT = true;
+            window.VLM_MODELS = gallerySettings.store;
+            document.body.classList.add('gallery-settings');
+        }
+        function memoryOnlySelected() {
+            return document.getElementById('vlm-download-destination').value === 'memory';
+        }
         let vlmSettingsManager;
         let vlmMemoryBusy = false;
 
@@ -2433,7 +2457,7 @@
             if (!vlmSettingsManager) {
                 const { VLMManager } = await import('./vlm/VLMManager.js?v=12');
                 if (!vlmSettingsManager) {
-                    vlmSettingsManager = VLMManager.getInstance();
+                    vlmSettingsManager = gallerySettings?.manager ?? VLMManager.getInstance();
                     vlmSettingsManager.on('stats', () => syncVLMMemoryControls());
                     vlmSettingsManager.on('error', ({ message }) => syncVLMMemoryControls(message || 'Model load failed.'));
                     syncVLMMemoryControls();
@@ -2444,20 +2468,23 @@
 
         function syncVLMMemoryControls(message) {
             if (!vlmSettingsManager || state.vlmType !== 'local') return;
-            const { loaded, modelId, backend } = vlmSettingsManager.stats;
+            const { loaded, modelId, backend, memoryOnly, downloadPercent } = vlmSettingsManager.stats;
             const resident = backend === 'local' && loaded;
             const loading = vlmSettingsManager.isLoading;
             const load = document.getElementById('vlm-local-load-btn');
             const unload = document.getElementById('vlm-local-unload-btn');
             load.disabled = vlmMemoryBusy || loading || (resident && modelId === state.vlmModel);
-            unload.disabled = vlmMemoryBusy || !resident;
+            unload.textContent = loading && memoryOnly ? 'Cancel Load' : 'Unload Model';
+            unload.disabled = !(loading && memoryOnly) && (vlmMemoryBusy || !resident);
             document.getElementById('vlm-local-memory-status').textContent = message
-                || (loading ? 'Loading model into memory…'
+                || (loading && downloadPercent != null ? `Downloading to memory… ${downloadPercent}%`
+                    : loading ? 'Loading model into memory…'
                     : resident ? `${modelId === state.vlmModel ? 'Selected model' : modelId} loaded into memory.`
                     : 'No model loaded in this tab.');
         }
 
         async function changeVLMLocalMemory(load) {
+            if (!load && vlmSettingsManager?.cancelMemoryLoad()) return;
             if (vlmMemoryBusy) return;
             vlmMemoryBusy = true;
             syncVLMMemoryControls();
@@ -2466,15 +2493,21 @@
                 const store = await vlmStore();
                 if (load) {
                     const modelId = state.vlmModel;
-                    if (await store.status(modelId) !== 'downloaded') {
+                    const memoryOnly = memoryOnlySelected();
+                    if (memoryOnly) {
+                        const fit = await store.fit(modelId, { memoryOnly });
+                        if (fit.level === 'warn' && !window.confirm(fit.reasons.join(' ') + ' Download into memory?')) return;
+                    }
+                    if (!memoryOnly && await store.status(modelId) !== 'downloaded') {
                         message = 'Download the selected model below before loading it.';
                     } else if (state.vlmType === 'local' && modelId === state.vlmModel) {
-                        const started = await vlmSettingsManager.load(modelId);
-                        if (!started) message = 'Could not start the selected model. If the inspector is busy, try again when it finishes.';
+                        const started = await vlmSettingsManager.load(modelId, { memoryOnly });
+                        if (!started && !memoryOnly) message = 'Could not start the selected model.';
                     }
                 } else {
+                    const temporary = vlmSettingsManager.stats.memoryOnly;
                     message = vlmSettingsManager.release()
-                        ? 'Model unloaded. Its files are still in browser storage.'
+                        ? (temporary ? 'Memory-only model released.' : 'Model unloaded. Its files are still in browser storage.')
                         : 'The model is busy or already out of memory.';
                 }
             } catch (error) {
@@ -2644,6 +2677,11 @@
                 return `<div class="vlm-model-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Downloading ${vlmEscape(model.name)}"><div class="vlm-model-progress-fill" style="width:${pct}%"></div></div>
                     <span class="vlm-model-status" data-role="progress-label">${label}</span>
                     <div class="vlm-model-actions"><button type="button" class="vlm-model-btn" data-action="cancel">Cancel</button></div>`;
+            }
+
+            if (memoryOnlySelected()) {
+                return selected ? '<span class="vlm-model-status">Selected for memory-only loading</span>'
+                    : '<button type="button" class="vlm-model-btn" data-action="use">Use This Model</button>';
             }
 
             if (row.state === 'downloaded') {
@@ -2828,6 +2866,7 @@
                 _mfInput.focus();
             });
             document.getElementById('btn-close-settings').addEventListener('click', () => {
+                if (gallerySettings) { gallerySettings.close(); return; }
                 if (aiSettingsReturnURL) { location.replace(aiSettingsReturnURL); return; }
                 els.settingsOverlay.classList.remove('visible');
                 // Settings opens from the menu, so focus returns to the menu key.
@@ -3036,6 +3075,14 @@
                 });
             }
 
+            document.getElementById('vlm-download-destination').addEventListener('change', () => {
+                vlmUI.confirm.clear();
+                document.getElementById('vlm-model-intro').textContent = memoryOnlySelected()
+                    ? 'Select a model, then choose Load Model to download it into memory. Unloading it or leaving this page releases it.'
+                    : 'Download a model below to keep its files across visits, then choose Load Model.';
+                renderVLMModelList(vlmFilterValue());
+                syncVLMMemoryControls();
+            });
             document.getElementById('vlm-local-load-btn').addEventListener('click', () => changeVLMLocalMemory(true));
             document.getElementById('vlm-local-unload-btn').addEventListener('click', () => changeVLMLocalMemory(false));
 
@@ -3089,7 +3136,7 @@
                 renderVLMCacheList();
             });
             // Download progress and results come from the model store (this page or another tab).
-            window.addEventListener('vlm-model-state', (event) => onVLMModelState(event.detail ?? {}));
+            (gallerySettings ? window.parent : window).addEventListener('vlm-model-state', (event) => onVLMModelState(event.detail ?? {}));
 
             // VLM API fields — each fires syncVLMSettings on change
             document.getElementById('vlm-api-endpoint').addEventListener('change', (e) => {

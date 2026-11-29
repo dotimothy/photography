@@ -57,7 +57,8 @@ try {
         assert.equal(await page.locator('.vlm-panel.vlm-open').count(), 1);
         assert.equal(await page.locator('.vlm-toggle-btn').isVisible(), false);
         // Every button label in the panel is Title Case (each word capitalised).
-        const lowerLabels = await page.evaluate(() => [...document.querySelectorAll('.vlm-panel button, .vlm-toggle-btn')]
+        // The model selector displays the provider's model ID verbatim.
+        const lowerLabels = await page.evaluate(() => [...document.querySelectorAll('.vlm-panel button:not([id$="-model-select"]), .vlm-toggle-btn')]
             .flatMap(button => [button.textContent.trim(), button.title, button.getAttribute('aria-label') || ''])
             .filter(label => label && label.split(/[\s\-/]+/).some(word => /^[(\[]*\p{Ll}/u.test(word))));
         assert.deepEqual(lowerLabels, [], 'Button labels are Title Case');
@@ -74,14 +75,13 @@ try {
         }
         const returnURL = page.url();
         await page.locator('.vlm-panel [id$="-gear"]').click();
-        if (!route.startsWith('/index')) await page.waitForURL('**/index.html?settings=ai&**');
-        await page.locator('#settings-overlay.visible #settings-pane-ai.active').waitFor({ state: 'visible' });
-        assert.equal(await page.locator('dialog.photo-settings').count(), 0, 'Duplicate settings dialog was removed');
-        assert.equal(await page.locator('#settings-overlay').count(), 1);
-        await page.locator('#vlm-api-model').fill('settings-roundtrip-fixture');
-        await page.locator('#vlm-api-model').press('Tab');
-        await page.locator('#btn-close-settings').click();
-        if (!route.startsWith('/index')) await page.waitForURL(returnURL);
+        const settings = route.startsWith('/index') ? page : page.frameLocator('.vlm-settings-dialog iframe');
+        await settings.locator('#settings-overlay.visible #settings-pane-ai.active').waitFor({ state: 'visible' });
+        assert.equal(await settings.locator('#settings-overlay').count(), 1);
+        await settings.locator('#vlm-api-model').fill('settings-roundtrip-fixture');
+        await settings.locator('#vlm-api-model').press('Tab');
+        await settings.locator('#btn-close-settings').click();
+        if (!route.startsWith('/index')) await page.locator('.vlm-settings-dialog').waitFor({ state: 'hidden' });
         assert.equal(page.url(), returnURL, 'Closing settings returns to the original page');
         assert.equal(await page.evaluate(() => localStorage.getItem('vlmApiModel')), 'settings-roundtrip-fixture');
         assert.equal(requests.some(url => /vlmWorker|huggingface|test-api/.test(url)), false);

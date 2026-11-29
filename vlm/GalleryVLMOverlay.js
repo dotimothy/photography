@@ -1816,11 +1816,27 @@ class GalleryVLMOverlay {
             ?? document.getElementById('settings-btn')
             ?? document.querySelector('.settings-toggle, [data-target="settings"]');
         if (!settingsBtn) {
-            const settingsURL = new URL('../index.html', import.meta.url);
-            settingsURL.searchParams.set('settings', 'ai');
-            settingsURL.searchParams.set('returnTo', location.pathname + location.search + location.hash);
-            settingsURL.searchParams.set('mode', new URLSearchParams(location.search).get('mode') === '2d' ? '2d' : '3d');
-            location.assign(settingsURL.href);
+            // Keep this document and its worker alive while the visitor uses the portfolio's Settings modal.
+            if (!this._settingsDialog) {
+                const dialog = document.createElement('dialog');
+                dialog.className = 'vlm-settings-dialog';
+                dialog.setAttribute('aria-label', 'AI Settings');
+                const frame = document.createElement('iframe');
+                frame.title = 'AI Settings';
+                frame.gallerySettings = {
+                    manager: this.manager, store: window.VLM_MODELS,
+                    apply(detail) {
+                        Object.assign(window.VLM_SETTINGS ??= {}, detail);
+                        window.dispatchEvent(new CustomEvent('vlmsettingschanged', { detail }));
+                    },
+                    close: () => dialog.close(),
+                };
+                frame.src = new URL('../index.html?settings=ai', import.meta.url).href;
+                dialog.append(frame);
+                document.body.append(dialog);
+                this._settingsDialog = dialog;
+            }
+            this._settingsDialog.showModal();
             return;
         }
         settingsBtn.click();
@@ -2796,7 +2812,7 @@ class GalleryVLMOverlay {
 
     async _runModelCommand(command) {
         if (command === 'help') {
-            return '/load loads the selected model into memory. /unload frees its memory and keeps its files. Use /load to load it again.';
+            return '/load loads the selected model into memory. /unload releases the model. For a memory-only download, open AI Settings.';
         }
 
         const settings = window.VLM_SETTINGS ?? {};
@@ -2814,9 +2830,10 @@ class GalleryVLMOverlay {
         }
 
         if (command === 'unload') {
+            const temporary = this.manager.stats.memoryOnly;
             if (this.manager.release()) {
                 this._setStatus('idle', 'Model unloaded');
-                return 'Model unloaded. Its files are still stored in this browser.';
+                return temporary ? 'Memory-only model released.' : 'Model unloaded. Its files are still stored in this browser.';
             }
             if (this.manager.isLoading || (this.manager.isReady && !this.manager.isSuspended)) {
                 return 'The model is busy. Try /unload again when it finishes.';
@@ -3180,24 +3197,20 @@ class GalleryVLMOverlay {
                 notice.append(title, body);
 
                 if (view === 'not-downloaded') {
-                    title.textContent = 'This model needs a one-time download';
-                    body.textContent = `${model.name} runs entirely in your browser, so its files${model.size ? ` (${model.size})` : ''} have to be downloaded once before it can answer. Nothing is downloaded until you start it in AI Settings.`;
+                    title.textContent = 'Choose how to load this model';
+                    body.textContent = `In AI Settings, download ${model.name}${model.size ? ` (${model.size})` : ''} to the browser cache or load it into memory for this page.`;
                     settingsBtn.classList.add('vlm-btn-primary');
                     actions.appendChild(settingsBtn);
                 } else if (view === 'downloaded') {
                     title.textContent = `${model.name} is downloaded`;
-                    body.textContent = 'Load the model into memory to ask about a photo.';
-                    const loadBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'vlm-btn vlm-btn-primary', textContent: 'Load Model' });
-                    loadBtn.addEventListener('click', () => {
-                        // The manager publishes load errors to this notice.
-                        this.manager.load(this._gate.modelId).catch(() => {});
-                    });
-                    actions.appendChild(loadBtn);
+                    body.textContent = 'Open AI Settings and choose Load Model to ask about a photo.';
+                    settingsBtn.classList.add('vlm-btn-primary');
+                    actions.appendChild(settingsBtn);
                 } else if (view === 'downloading' || view === 'loading') {
                     title.textContent = view === 'downloading' ? `Downloading ${model.name}` : `Starting ${model.name}`;
                     body.textContent = view === 'downloading'
                         ? 'Once the download finishes, choose Load Model to start the inspector.'
-                        : 'The model is loading from this browser\'s storage. The first answer can take a little longer.';
+                        : 'The model is loading into memory. The first answer can take a little longer.';
                     const meter = Object.assign(document.createElement('div'), { className: 'vlm-meter' });
                     meter.innerHTML = '<div class="vlm-meter-track"><div class="vlm-meter-fill"></div></div><div class="vlm-meter-text"><span class="vlm-meter-amount"></span><span class="vlm-meter-pct"></span></div>';
                     const track = meter.firstElementChild;
@@ -3207,12 +3220,7 @@ class GalleryVLMOverlay {
                     if (view === 'downloading') actions.appendChild(settingsBtn);
                 } else if (view === 'error') {
                     title.textContent = 'The model could not start';
-                    const retryBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'vlm-btn vlm-btn-primary', textContent: 'Retry' });
-                    retryBtn.addEventListener('click', () => {
-                        try { this.manager.restart(this._gate.modelId); } catch (_) {}
-                        this._gate.refresh();
-                    });
-                    actions.append(retryBtn, settingsBtn);
+                    actions.appendChild(settingsBtn);
                 }
                 if (actions.childElementCount) notice.appendChild(actions);
                 box.appendChild(notice);
@@ -3288,6 +3296,8 @@ class GalleryVLMOverlay {
             else this._gate.markReady();
             this._refreshSendBtn();
         });
+
+        this.manager.on('release', () => { if (!this._destroyed) this._gate.refresh(); });
 
         this.manager.on('restart', () => {
             if (this._destroyed) return;
@@ -3383,6 +3393,7 @@ class GalleryVLMOverlay {
         document.documentElement.style.setProperty('--vlm-pane-width', '0px');
         document.documentElement.classList.remove('vlm-panel-open');
         document.body.style.paddingRight = '';
+        this._settingsDialog?.remove();
         this._btn?.remove();
         this._panel?.remove();
     }

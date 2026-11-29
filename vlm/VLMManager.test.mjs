@@ -212,6 +212,28 @@ test('status is derived from the cache and never touches the network', async () 
     assert.equal(env.fetch.requests.length, 0);
 });
 
+test('memory downloads verify files without caching, broadcasting, or recording a resume intent', async () => {
+    const { env, memory, persist, events } = fakeStoreEnv();
+    const store = createModelStore(env);
+    const progress = [];
+    const plan = await store.downloadToMemory(SMOL, new AbortController(), percent => progress.push(percent));
+    assert.equal(plan.complete, true);
+    assert.equal(plan.buffers.size, plan.files.length + 1);
+    assert.equal(plan.buffers.get(RUNTIME.url).byteLength, RUNTIME.size);
+    assert.equal(progress.at(-1), 100);
+    assert.deepEqual(await env.caches.keys(), []);
+    assert.equal(memory.size, 0);
+    assert.equal(persist.asked, 0);
+    assert.deepEqual(events, []);
+    assert.equal(await store.status(SMOL), 'not-downloaded');
+
+    const controller = new AbortController();
+    await assert.rejects(store.downloadToMemory(SMOL, controller, () => controller.abort()), { name: 'AbortError' });
+    const corrupt = createModelStore({ ...env, fetch: fakeFetch({ truncate: { 'tokenizer.json': 1 } }) });
+    await assert.rejects(corrupt.downloadToMemory(SMOL, new AbortController(), () => {}), /expected/);
+    assert.deepEqual(await env.caches.keys(), []);
+});
+
 test('download streams every needed file into the cache with throttled progress, then asks for persistence', async () => {
     const { env, events, persist } = fakeStoreEnv();
     env.fetch = fakeFetch({ delay: 12 });

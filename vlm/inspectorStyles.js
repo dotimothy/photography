@@ -83,6 +83,9 @@ export const TOGGLE_CSS = `
 `;
 
 export const PANEL_CSS = `
+.vlm-settings-dialog { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; }
+.vlm-settings-dialog iframe { width: 100%; height: 100%; border: 0; }
+
 /* ── Tokens and base ─────────────────────────────────────────── */
 .vlm-panel, .vlm-crop-modal-overlay, .vlm-map-overlay {
     ${TOKENS}

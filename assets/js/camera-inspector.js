@@ -32,7 +32,8 @@ export async function inspectCameraImage({ imageSrc, prompt, settings, signal, o
         // Local model: ask browser storage first, so the LCD can say what is needed instead of waiting.
         const status = await window.VLM_MODELS.status(settings.model);
         if (signal.aborted) throw new DOMException('Inspection cancelled', 'AbortError');
-        if (status !== 'downloaded') {
+        const memoryModel = manager.stats.memoryOnly && manager._modelId === settings.model && (manager.isReady || manager.isLoading);
+        if (!memoryModel && status !== 'downloaded') {
             const error = needsDownload(status);
             onStatus(error.cameraStatus);
             throw error;

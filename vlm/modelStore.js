@@ -1,8 +1,8 @@
 /**
  * modelStore.js — explicit, cancellable model downloads.
  *
- * Model files reach the browser only through download(), which the settings
- * page calls when the visitor presses Download. Files are streamed straight
+ * Settings can download temporary buffers for the worker via downloadToMemory().
+ * For persistent downloads, download() streams the files straight
  * into the Cache Storage bucket Transformers.js reads ('transformers-cache'),
  * under the same URLs it would use, so the worker can then load the model with
  * the network switched off.
@@ -286,13 +286,13 @@ export function createModelStore(env = {}) {
         return { usage, quota, persisted, free: usage != null && quota != null ? Math.max(0, quota - usage) : null };
     }
 
-    async function fit(modelId) {
+    async function fit(modelId, { memoryOnly = false } = {}) {
         const model = getModel(modelId);
         if (!model) return { level: 'ok', reasons: [], recommend: null };
         const [cls, store] = await Promise.all([deviceClass(), storageInfo()]);
         return assessFit(model, {
             bytes: estimatedBytes(model, cls), deviceClass: cls, mobile: isMobileDevice(nav),
-            deviceMemory: nav?.deviceMemory, freeBytes: store.free ?? undefined,
+            deviceMemory: nav?.deviceMemory, freeBytes: memoryOnly ? undefined : store.free ?? undefined,
         });
     }
 
@@ -330,7 +330,7 @@ export function createModelStore(env = {}) {
     // ── Download ────────────────────────────────────────────────────────────
 
     async function listing(modelId, signal) {
-        const response = await doFetch(`${HF_HOST}/api/models/${modelId}/tree/main?recursive=true`, { signal });
+        const response = await doFetch(`${HF_HOST}/api/models/${modelId}/tree/main?recursive=true`, { signal, cache: 'no-store' });
         if (!response.ok) throw new Error(`Could not read the file list for ${modelId} (HTTP ${response.status})`);
         const entries = await response.json();
         const files = new Map();
@@ -340,7 +340,7 @@ export function createModelStore(env = {}) {
         return files;
     }
 
-    async function fetchInto(cache, file, job) {
+    async function fetchFile(file, job) {
         const response = await doFetch(file.url, { signal: job.controller.signal, cache: 'no-store' });
         if (!response.ok || !response.body) throw new Error(`${file.path}: HTTP ${response.status}`);
         let received = 0;
@@ -360,32 +360,68 @@ export function createModelStore(env = {}) {
         }));
         const headers = { 'Content-Type': response.headers.get('Content-Type') || 'application/octet-stream' };
         if (file.size) headers['Content-Length'] = String(file.size);
+        return new Response(counted, { status: 200, headers });
+    }
+
+    async function fetchInto(cache, file, job) {
+        const before = job.loaded;
         try {
-            await cache.put(file.url, new Response(counted, { status: 200, headers }));
+            await cache.put(file.url, await fetchFile(file, job));
         } catch (error) {
-            job.loaded -= received;
+            job.loaded = before;
             if (job.controller.signal.aborted) throw job.controller.signal.reason ?? new DownloadCancelled();
             if (error?.name === 'QuotaExceededError') throw new Error('Not enough browser storage for this model. Delete another model and try again.');
             throw error;
         }
-        sizes.set(file.url, file.size || received);
+        sizes.set(file.url, job.loaded - before);
         job.written.push(file.url);
     }
 
-    async function run(modelId, job) {
+    async function downloadPlan(modelId, signal) {
         const model = getModel(modelId);
         const cls = await deviceClass();
-        const files = await listing(modelId, job.controller.signal);
+        if (!model || model.unavailable) throw new Error(model?.unavailable || 'Unknown model');
+        const files = await listing(modelId, signal);
         const plan = resolvePlan(model, new Set(files.keys()), cls);
         if (!plan.complete) throw new Error(`${model.name} is missing files for this device: ${plan.missing.join(', ')}`);
-
-        const cache = await openCache(true);
-        if (!cache) throw new Error('Browser storage (Cache API) is not available, so models cannot be saved.');
 
         const wanted = plan.files
             .map(path => ({ path, url: modelFileUrl(modelId, path), size: files.get(path) ?? 0 }))
             .sort((a, b) => a.size - b.size);   // small files first: fail fast on a broken repository
         wanted.unshift(runtimeFile);
+        return { cls, wanted, plan };
+    }
+
+    // Assemble verified bytes in this page, then transfer ownership to its worker.
+    // This path has no cache writes, cross-tab job, or resumable download intent.
+    async function downloadToMemory(modelId, controller, onProgress) {
+        const { cls, wanted, plan } = await downloadPlan(modelId, controller.signal);
+        const total = wanted.reduce((sum, file) => sum + file.size, 0);
+        let lastPercent = -1;
+        const job = {
+            controller, loaded: 0,
+            tick() {
+                const percent = Math.floor(job.loaded * 100 / (total || 1));
+                if (percent === lastPercent) return;
+                lastPercent = percent;
+                onProgress(percent);
+            },
+        };
+        const buffers = new Map();
+        for (const file of wanted) {
+            controller.signal.throwIfAborted();
+            buffers.set(file.url, await (await fetchFile(file, job)).arrayBuffer());
+        }
+        const cpu = resolvePlan(getModel(modelId), plan.files, 'wasm');
+        return { ...plan, device: cls === 'wasm' ? 'wasm' : 'webgpu', buffers,
+            weightsMB: Math.round((job.loaded - buffers.get(runtimeFile.url).byteLength) / 1e6),
+            fallback: cls !== 'wasm' && cpu.complete ? { device: 'wasm', dtype: cpu.dtype } : null };
+    }
+
+    async function run(modelId, job) {
+        const { cls, wanted } = await downloadPlan(modelId, job.controller.signal);
+        const cache = await openCache(true);
+        if (!cache) throw new Error('Browser storage (Cache API) is not available, so models cannot be saved.');
 
         const pending = [];
         job.total = 0; job.loaded = 0;
@@ -563,7 +599,7 @@ export function createModelStore(env = {}) {
         // Contract with the inspector panel:
         status, download, cancel, remove, progress,
         // Settings page and manager:
-        inspect, inspectAll, resolve, deviceClass, fit, storage: storageInfo, removeAll, resumePending, announce,
+        inspect, inspectAll, resolve, downloadToMemory, deviceClass, fit, storage: storageInfo, removeAll, resumePending, announce,
         runtimeUrl: runtimeFile.url,
         cacheName: MODEL_CACHE_NAME,
     };

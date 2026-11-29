@@ -169,13 +169,19 @@ export class ModelGate {
         }
     }
 
+    get memoryState() {
+        const manager = this._getManager();
+        if (!manager?.stats?.memoryOnly || manager._modelId !== this.modelId) return null;
+        return manager.isReady ? 'ready' : manager.isLoading ? 'loading' : null;
+    }
+
     /** Feed a 'vlm-model-state' event detail. Returns true when it changed anything. */
     handleEvent(detail) {
         if (!detail || !GATE_STATES.has(detail.state)) return false;
         if (detail.modelId != null && detail.modelId !== this.modelId) return false;
         this._seq++;                       // a live event outranks any status() call still in flight
         this._trackedModel = this.modelId;
-        this._state = detail.state;
+        this._state = this.memoryState ?? detail.state;
         this._message = detail.state === 'error' ? String(detail.message ?? '') : '';
         if (detail.state === 'downloading') {
             const fromEvent = Number.isFinite(Number(detail.loaded)) || Number.isFinite(Number(detail.total));
@@ -227,7 +233,9 @@ export class ModelGate {
             return this.view;
         }
         if (seq !== this._seq) return this.view;   // superseded by an event or a newer refresh
-        if (status === 'not-downloaded') {
+        if (this.memoryState) {
+            this._state = this.memoryState;
+        } else if (status === 'not-downloaded') {
             this._state = 'not-downloaded';
             this._progress = null;
         } else if (status === 'downloading') {
