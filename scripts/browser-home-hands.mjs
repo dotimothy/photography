@@ -88,6 +88,25 @@ try {
     await page.getByRole('button', { name: 'Stop Camera', exact: true }).click();
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     assert.equal(await page.evaluate(() => window.portfolioHandControls.active), false);
+    await page.locator('#btn-controls-toggle').click();
+    await page.locator('#btn-open-settings').click();
+    await page.getByRole('button', { name: 'Controls', exact: true }).click();
+    const tracking = page.getByRole('checkbox', { name: 'Hand Tracking', exact: true });
+    const autoStart = page.getByRole('checkbox', { name: 'Start On Homepage Load' });
+    assert.equal(await tracking.isChecked(), false);
+    await tracking.check();
+    await page.waitForFunction(() => document.getElementById('hand-tracking-status').textContent === 'Show Your Hand · CPU');
+    await tracking.uncheck();
+    assert.equal(await page.evaluate(() => testStreams.at(-1).getVideoTracks()[0].readyState), 'ended');
+    assert.equal(await page.locator('#hand-tracking-status').textContent(), 'Off');
+    await autoStart.uncheck();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!window.portfolioHandControls);
+    assert.equal(await page.evaluate(() => testStreams.length), 0);
+    await page.locator('#btn-controls-toggle').click();
+    await page.locator('#btn-open-settings').click();
+    await page.getByRole('button', { name: 'Controls', exact: true }).click();
+    assert.equal(await autoStart.isChecked(), false);
     console.log('GPU is tried first and CPU takes over after GPU startup or frame-processing failure.');
     console.log('Homepage starts tracking, gestures select and open an album, one stream controls photos, and tracking restarts on reload or after backgrounding.');
 } finally {

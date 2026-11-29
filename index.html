@@ -1652,6 +1652,7 @@
                 <!-- Tab strip -->
                 <div class="settings-tabs">
                     <button class="settings-tab active" type="button" data-tab="general">General</button>
+                    <button class="settings-tab" type="button" data-tab="controls">Controls</button>
                     <button class="settings-tab" type="button" data-tab="rendering">Rendering</button>
                     <button class="settings-tab" type="button" data-tab="gallery">Gallery</button>
                     <button class="settings-tab" type="button" data-tab="ai">AI Inspector</button>
@@ -1672,6 +1673,19 @@
                         <span class="setting-label">Debug information</span>
                         <div class="toggle-switch" id="toggle-debug"><div class="toggle-knob"></div></div>
                     </div>
+                </div>
+
+                <div class="settings-pane" id="settings-pane-controls">
+                    <label class="setting-row" for="hand-tracking-active">
+                        <span class="setting-label">Hand Tracking</span>
+                        <input type="checkbox" id="hand-tracking-active">
+                    </label>
+                    <p class="rendering-note" id="hand-tracking-status" role="status">Off</p>
+                    <label class="setting-row" for="hand-tracking-autostart">
+                        <span class="setting-label">Start On Homepage Load</span>
+                        <input type="checkbox" id="hand-tracking-autostart" checked>
+                    </label>
+                    <p class="rendering-note">Swipe left or right to browse. Hold a thumb-and-index pinch to open an album or to open or close a photo.</p>
                 </div>
 
                 <!-- Pane: Rendering -->

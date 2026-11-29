@@ -46,12 +46,50 @@ export function makeGestureReader() {
     };
 }
 
+const autoStartKey = 'portfolioHandTrackingAutoStart';
+
+function autoStartEnabled() {
+    try { return localStorage.getItem(autoStartKey) !== 'off'; }
+    catch { return true; }
+}
+
+function bindTrackingSettings(owner) {
+    const active = document.getElementById('hand-tracking-active');
+    if (!active) return;
+    const autoStart = document.getElementById('hand-tracking-autostart');
+    const output = document.getElementById('hand-tracking-status');
+    const sync = () => {
+        const tracker = owner.portfolioHandControls;
+        active.disabled = !tracker;
+        active.checked = Boolean(tracker?.active);
+        output.textContent = tracker?.status || 'Off';
+    };
+    active.addEventListener('change', () => owner.portfolioHandControls?.toggle());
+    autoStart.checked = autoStartEnabled();
+    autoStart.addEventListener('change', () => {
+        try { localStorage.setItem(autoStartKey, autoStart.checked ? 'on' : 'off'); } catch { /* Storage is optional. */ }
+    });
+    window.addEventListener('storage', event => {
+        if (event.key === autoStartKey || event.key === null) autoStart.checked = autoStartEnabled();
+    });
+    function subscribe() {
+        owner.addEventListener('portfolio-hand-state', sync);
+        sync();
+    }
+    subscribe();
+    window.addEventListener('pageshow', subscribe);
+    window.addEventListener('pagehide', () => owner.removeEventListener('portfolio-hand-state', sync));
+}
+
 function install() {
     const homeButton = document.getElementById('btn-hand-controls');
     const menus = [...document.querySelectorAll('#controls-list, #viewer-controls-list')];
     if (!homeButton && !menus.length) return;
     // The Settings modal in a standalone gallery embeds the homepage.
-    if (homeButton && window.frameElement?.gallerySettings) return;
+    if (homeButton && window.frameElement?.gallerySettings) {
+        bindTrackingSettings(window.parent);
+        return;
+    }
     let host;
     try { if (window.parent !== window) host = window.parent.portfolioHandControls; } catch { /* Different origin. */ }
     const buttons = homeButton ? [homeButton] : menus.map(menu => {
@@ -81,7 +119,7 @@ function install() {
     }
     const choiceKey = 'portfolioHandControls';
     // The homepage starts fresh on each visit. Standalone albums inherit an active session.
-    let pendingStart = Boolean(homeButton) && !new URLSearchParams(location.search).has('settings');
+    let pendingStart = Boolean(homeButton) && autoStartEnabled() && !new URLSearchParams(location.search).has('settings');
     if (!homeButton) {
         try { pendingStart = sessionStorage.getItem(choiceKey) === 'on'; } catch { /* Storage is optional. */ }
     }
@@ -108,7 +146,20 @@ function install() {
         else start();
     }
     for (const button of buttons) button.addEventListener('click', toggle);
-    if (homeButton) window.portfolioHandControls = { get active() { return Boolean(session); }, toggle };
+    window.portfolioHandControls = {
+        get active() { return Boolean(session); },
+        get status() {
+            const delegate = panel.dataset.delegate;
+            return delegate ? `${status.textContent} · ${delegate}` : status.textContent;
+        },
+        toggle,
+    };
+    bindTrackingSettings(window);
+    function setStatus(text) {
+        if (status.textContent === text) return;
+        status.textContent = text;
+        publish();
+    }
 
     function closeDetector(detector) {
         try { detector?.close(); }
@@ -125,12 +176,12 @@ function install() {
             closeDetector(current.detector);
         }
         delete panel.dataset.delegate;
-        publish();
         cards[selected]?.classList.remove('hand-selected');
         canvas.hidden = true;
         hint.hidden = !detail;
         hint.textContent = detail;
         status.textContent = message;
+        publish();
         stopButton.textContent = message ? 'Dismiss' : 'Stop Camera';
         panel.hidden = !message;
     }
@@ -172,12 +223,11 @@ function install() {
         video.muted = true;
         video.playsInline = true;
         const active = session = { video };
-        publish();
         panel.hidden = false;
         canvas.hidden = true;
         stopButton.textContent = 'Stop Camera';
         panel.querySelector('small').hidden = true;
-        status.textContent = 'Waiting For Camera Permission…';
+        setStatus('Waiting For Camera Permission…');
         try {
             if (!navigator.mediaDevices?.getUserMedia) throw Error('Camera access requires HTTPS or localhost and a supported browser.');
             const stream = await navigator.mediaDevices.getUserMedia({
@@ -191,13 +241,13 @@ function install() {
             video.srcObject = stream;
             await video.play();
             if (session !== active) return;
-            status.textContent = 'Loading Hand Tracking…';
+            setStatus('Loading Hand Tracking…');
             const { FilesetResolver, HandLandmarker } = await import(visionURL + '/vision_bundle.mjs');
             if (session !== active) return;
             const fileset = await FilesetResolver.forVisionTasks(visionURL + '/wasm');
             if (session !== active) return;
             async function useDelegate(delegate) {
-                status.textContent = `Loading ${delegate} Hand Tracking…`;
+                setStatus(`Loading ${delegate} Hand Tracking…`);
                 const detector = await HandLandmarker.createFromOptions(fileset, {
                     baseOptions: { modelAssetPath: modelURL, delegate }, runningMode: 'VIDEO', numHands: 1
                 });
@@ -258,7 +308,7 @@ function install() {
                             }
                         }
                         const text = points ? 'Hand Detected' : 'Show Your Hand';
-                        if (status.textContent !== text) status.textContent = text;
+                        setStatus(text);
                         const target = surface();
                         const blockers = 'dialog[open], #settings-overlay.visible, #settingsModal.visible, #licenseOverlay:not(.hidden), .vlm-panel.vlm-open, #controls-container.expanded, #viewer-controls-container.expanded';
                         const blocked = !target || document.querySelector(blockers) || (target !== document && target.querySelector(blockers));
