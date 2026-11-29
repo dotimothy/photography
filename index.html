@@ -1403,6 +1403,13 @@
 <body>
 
     <button type="button" id="btn-hand-controls" class="hand-launcher" hidden></button>
+    <button type="button" class="hand-recenter" title="Recenter Cursor" aria-label="Recenter Cursor" hidden>
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/>
+            <path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>
+        </svg>
+        <span class="hand-recenter-hint" role="status"></span>
+    </button>
 
     <!-- 3D MODE CONTAINER -->
     <div id="mode-3d"></div>

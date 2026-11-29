@@ -255,6 +255,9 @@ function install() {
         }
     });
     const launcher = homeButton || document.createElement('button');
+    const quickRecenter = document.querySelector('.hand-recenter');
+    const recenterHint = quickRecenter?.querySelector('[role="status"]');
+    if (quickRecenter) quickRecenter.onclick = recenter;
     launcher.type = 'button';
     launcher.className = 'hand-launcher';
     launcher.setAttribute('aria-label', 'Hand Controls');
@@ -311,6 +314,12 @@ function install() {
         const tracking = session?.running && !session.camera?.scanning ? 'active' : session ? 'starting' : 'off';
         calibrationButton.disabled = tracking !== 'active';
         recenterButton.disabled = tracking !== 'active' || Boolean(session?.recentering);
+        if (quickRecenter) {
+            quickRecenter.hidden = tracking !== 'active';
+            quickRecenter.disabled = recenterButton.disabled;
+            const message = session?.recentering ? 'Hold One Hand Still For One Second' : '';
+            if (recenterHint.textContent !== message) recenterHint.textContent = message;
+        }
         calibrationButton.textContent = profile ? 'Recalibrate Hand Controls' : 'Calibrate Hand Controls';
         launcher.dataset.tracking = tracking;
         badge.hidden = tracking === 'off';

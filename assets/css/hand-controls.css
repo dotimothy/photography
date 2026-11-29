@@ -32,14 +32,14 @@
 
 body:has(#home-controls) > .hand-preview { z-index: 4200; }
 
-.hand-launcher, .hand-preview {
+.hand-launcher, .hand-recenter, .hand-preview {
     --hand-bottom: max(12px, env(safe-area-inset-bottom, 0px));
     left: max(12px, env(safe-area-inset-left, 0px));
 }
-body:has(> #site-performance-hud) :is(.hand-launcher, .hand-preview) {
+body:has(> #site-performance-hud) :is(.hand-launcher, .hand-recenter, .hand-preview) {
     --hand-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
 }
-.hand-launcher {
+.hand-launcher, .hand-recenter {
     position: fixed;
     bottom: var(--hand-bottom);
     z-index: 610;
@@ -68,7 +68,7 @@ body:has(> #site-performance-hud) :is(.hand-launcher, .hand-preview) {
 }
 .hand-launcher[data-tracking="starting"] .hand-tracking-badge { background: #ffce83; }
 .hand-tracking-badge[hidden] { display: none; }
-.hand-download-notice {
+.hand-download-notice, .hand-recenter-hint {
     position: absolute;
     left: calc(100% + 10px);
     padding: 6px 10px;
@@ -81,9 +81,11 @@ body:has(> #site-performance-hud) :is(.hand-launcher, .hand-preview) {
     pointer-events: none;
 }
 .hand-download-notice[hidden], .hand-launcher[aria-expanded="true"] .hand-download-notice { display: none; }
-.hand-launcher[hidden] { display: none; }
-.hand-launcher:focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
-body:has(#home-controls) > .hand-launcher { z-index: 4200; }
+.hand-recenter { left: calc(max(12px, env(safe-area-inset-left, 0px)) + 56px); }
+.hand-recenter-hint:empty, .hand-launcher[hidden], .hand-recenter[hidden],
+.hand-launcher[aria-expanded="true"] + .hand-recenter { display: none; }
+:is(.hand-launcher, .hand-recenter):focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
+body:has(#home-controls) > :is(.hand-launcher, .hand-recenter) { z-index: 4200; }
 body:has(> #viewport) > :is(.hand-launcher, .hand-preview) { z-index: 2100; }
 .hand-preview { top: auto; bottom: calc(var(--hand-bottom) + 52px); max-height: calc(100dvh - var(--hand-bottom) - 70px); overflow: auto; }
 .hand-preview [data-hand-metrics] { font-variant-numeric: tabular-nums; color: #b4c5cf; font-size: 12px; }
