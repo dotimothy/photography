@@ -181,7 +181,7 @@ export function createHandPointer() {
         setHover(null);
         closingTarget = null;
         cursor.remove();
-        cursor.classList.remove('two-hands', 'transforming', 'pinched');
+        cursor.classList.remove('two-hands', 'transforming', 'pinched', 'paging');
         pair = grip = null;
         press = position = wrist = null;
         armed = middleArmed = false;
@@ -306,6 +306,9 @@ export function createHandPointer() {
             if (choices && !choices.contains(hit.element)) closeChoices();
             if (press.target.matches?.('input[type="range"]:enabled')) moveSlider(press.target, hit);
             press.surface = hit.element.closest('.input-overlay, #viewport');
+            if (press.surface?.matches('.input-overlay') && !press.surface.parentElement.isZoomed?.()) {
+                press.pageDistance = Math.max(28, Math.min(60, press.surface.clientWidth * 0.08));
+            }
             if (press.surface) press.scene = false;
             if (press.scene) {
                 dispatch(press.element, 'pointerdown', hit, 1);
@@ -325,17 +328,34 @@ export function createHandPointer() {
         const travel = Math.hypot(local.x - down.x, local.y - down.y);
         const slop = down.target.matches(actionSelector) ? 22 : 12;
         if (!released && travel > slop) down.dragged = true;
+        if (down.pageDistance && down.dragged) {
+            // Decide while the fingers are together. The fingertip often springs back
+            // across the photo as the hand opens, even after a clear swipe.
+            if (gap <= pinchClosed) {
+                const dx = local.x - down.x, dy = local.y - down.y;
+                const direction = Math.sign(dx);
+                const threshold = direction === down.pageTurn ? down.pageDistance * 0.55 : down.pageDistance;
+                const turn = Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.4 ? direction : 0;
+                if (turn !== down.pageTurn) {
+                    down.pageTurn = turn;
+                    cursor.classList.toggle('paging', Boolean(turn));
+                    tooltip.textContent = turn < 0 ? 'Release for next photo' : turn > 0 ? 'Release for previous photo' : '';
+                }
+            }
+            if (released) {
+                press = null;
+                cursor.classList.remove('paging');
+                tooltip.textContent = '';
+                const app = down.doc.defaultView?.galleryApp;
+                if (!down.surface.parentElement.isZoomed?.()) {
+                    if (down.pageTurn < 0) app?.next();
+                    if (down.pageTurn > 0) app?.prev();
+                }
+            }
+            return;
+        }
         if (released) {
             press = null;
-            if (down.dragged && down.surface?.matches('.input-overlay') && !down.surface.parentElement.isZoomed?.()) {
-                const dx = local.x - down.x, dy = local.y - down.y;
-                const app = down.doc.defaultView?.galleryApp;
-                if (app && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-                    if (dx < 0) app.next();
-                    else app.prev();
-                }
-                return;
-            }
             if (down.scene) {
                 const end = !down.dragged && travel <= slop ? down : local;
                 dispatch(down.element, 'pointerup', end, 0);
@@ -347,7 +367,9 @@ export function createHandPointer() {
             }
             const underPointer = clickTarget(hit.element);
             const originTarget = hover && clickTarget(down.doc.elementFromPoint(hover.x, hover.y));
-            const nearbyRelease = hit.doc === down.doc && travel <= slop && originTarget === down.target;
+            // Latch an outlined control through the opening frame as well as the closing frame.
+            const nearbyRelease = originTarget === down.target && hit.doc === down.doc &&
+                (travel <= slop || down.target.matches(actionSelector));
             if (!down.dragged && (underPointer === down.target || nearbyRelease) && !down.target.matches(':disabled')) {
                 down.target.focus?.({ preventScroll: true });
                 if (down.target.tagName === 'SELECT') openChoices(down.target);

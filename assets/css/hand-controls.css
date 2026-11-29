@@ -205,4 +205,5 @@ body:has(#home-controls) > .hand-launcher { z-index: 4200; }
 }
 .hand-tooltip.align-left { left: auto; right: 50%; }
 .hand-tooltip.above { top: auto; bottom: calc(100% + 6px); }
-.hand-tooltip:empty, .hand-cursor.pinched .hand-tooltip { display: none; }
+.hand-tooltip:empty, .hand-cursor.pinched:not(.paging) .hand-tooltip { display: none; }
+.hand-cursor.paging { transform: translate(-50%, -50%); }

@@ -76,6 +76,7 @@ function bindTrackingSettings(owner) {
     const syncCamera = bindCameraSettings(pane, owner);
     pane.insertAdjacentHTML('beforeend', `<fieldset class="hand-gestures"><legend>Gestures</legend>
         <p class="rendering-note">${pointerHint}</p>
+        <p class="rendering-note">On an unzoomed album photo, pinch and slide left for the next photo or right for the previous one. Release when the label appears, or slide back to cancel.</p>
         <p class="rendering-note">${oneHandHint}</p>
         <p class="rendering-note">${zoomHint}</p>
     </fieldset>`);

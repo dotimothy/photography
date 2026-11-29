@@ -106,7 +106,8 @@ try {
     assert.equal(await page.evaluate(() => launcherClicks), 0);
     // Closing the pinch nudges the fingertip off the button. Keep the hovered target.
     await point(lx + 28, ly, true);
-    await point(lx + 30, ly, false);
+    // Opening the hand can move the fingertip farther from the original button.
+    await point(lx + 110, ly, false);
     await page.waitForFunction(() => document.getElementById('btn-hand-controls').getAttribute('aria-expanded') === 'true');
     assert.equal(await page.evaluate(() => launcherClicks), 1);
     await page.evaluate(() => { window.testHand = null; });
@@ -162,18 +163,43 @@ try {
     await firstPhoto.waitFor();
     const viewer = await firstPhoto.boundingBox();
     const cx = viewer.x + viewer.width / 2, cy = viewer.y + viewer.height / 2;
-    const before = await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
-    await point(cx + 35, cy, false);
-    await point(cx + 35, cy, true);
-    await point(cx - 45, cy, true);
-    await point(cx - 45, cy, false);
-    await page.waitForFunction(i => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex !== i, before);
+    const photoIndex = () => page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
+    const before = await photoIndex();
+    const cue = page.locator('.hand-cursor.paging .hand-tooltip');
+    await point(cx, cy, false);
+    await point(cx, cy, true);
+    await point(cx - 40, cy, true);
+    assert.equal(await cue.innerText(), 'Release for next photo');
+    assert.equal(await photoIndex(), before);
+    // The index finger springs back as the pinch opens.
+    await point(cx + 30, cy, false);
+    assert.equal(await photoIndex(), before + 1);
+    await point(cx, cy, false);
+    await point(cx, cy, true);
+    await point(cx + 40, cy, true);
+    assert.equal(await cue.innerText(), 'Release for previous photo');
+    await point(cx, cy, true);
+    assert.equal(await cue.count(), 0);
+    await point(cx, cy, false);
+    assert.equal(await photoIndex(), before + 1);
+    await point(cx, cy, true);
+    await point(cx + 40, cy, true);
+    await point(cx, cy, false);
+    assert.equal(await photoIndex(), before);
     const photoContainer = album.locator('#full-image-container');
     const selectedIndex = await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
     await point(cx, cy, false);
     await point(cx, cy, false, true);
     await point(cx + 12, cy, false, true, 0.14);
     assert.ok(await photoContainer.evaluate(el => el.isZoomed()));
+    await point(cx, cy, false);
+    await point(cx, cy, true);
+    await point(cx - 65, cy, true);
+    assert.equal(await cue.count(), 0);
+    await point(cx - 65, cy, false);
+    assert.equal(await photoIndex(), selectedIndex);
+    await point(cx + 12, cy, false);
+    await point(cx + 12, cy, false, true);
     await point(cx + 12, cy, false, true, 0.02);
     assert.equal(await photoContainer.evaluate(el => el.isZoomed()), false);
     // Release the middle finger while the index is still curled. It must not start a click or swipe.
