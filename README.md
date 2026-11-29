@@ -16,6 +16,8 @@ Choose **Galleries** to open the 2D gallery wall. This walkthrough enters Astron
 
 ![The gallery wall opens into the Astronomy grid. Selecting a star field opens the picture viewer, then the details panel shows its exposure settings.](docs/walkthroughs/gallery.gif)
 
+In an album, choose **Menu → Hand Controls** and allow the front camera. The mirrored preview shows the detected hand. Swipe left for the next photo or right for the previous one. Hold a thumb-and-index pinch to open or close the selected photo. **Stop Camera** releases the webcam.
+
 ### Explore About Me and the Gear Bag
 
 In the 3D About view, use the section picker or arrow buttons to move through **My Story**, **About Me**, and **Gear Bag**. Select a camera, lens, or phone, then drag the render to turn it. When the render has keyboard focus, the arrow keys rotate it too. **View Product** opens the manufacturer’s page. [Open About in 3D](https://thedoshoots.me/about.html?mode=3d)
