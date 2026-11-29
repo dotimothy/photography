@@ -52,6 +52,7 @@ def add_gallery_return_navigation(content):
         ('js/gallery-layout.js', '<script src="{}" defer></script>'),
         ('css/portfolio-controls.css', '<link rel="stylesheet" href="{}">'),
         ('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@500&display=swap', '<link rel="stylesheet" href="{}">'),
+        ('css/hand-controls.css', '<link rel="stylesheet" href="{}">'),
         ('css/gallery-return.css', '<link rel="stylesheet" href="{}">'),
     ]:
         url = path if path.startswith("https://") else assets + path

@@ -1,4 +1,4 @@
-// MediaPipe and the camera are initialized only when the visitor enables hand controls.
+// One camera session follows the portfolio from its landing page into embedded albums.
 const visionURL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32';
 const modelURL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
@@ -47,8 +47,43 @@ export function makeGestureReader() {
 }
 
 function install() {
+    const homeButton = document.getElementById('btn-hand-controls');
     const menus = [...document.querySelectorAll('#controls-list, #viewer-controls-list')];
-    if (!menus.length) return;
+    if (!homeButton && !menus.length) return;
+    // The Settings modal in a standalone gallery embeds the homepage.
+    if (homeButton && window.frameElement?.gallerySettings) return;
+    let host;
+    try { if (window.parent !== window) host = window.parent.portfolioHandControls; } catch { /* Different origin. */ }
+    const buttons = homeButton ? [homeButton] : menus.map(menu => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'portfolio-menu-item';
+        button.textContent = 'Hand Controls';
+        menu.insertBefore(button, menu.querySelector(':scope > footer, :scope > #fps-counter'));
+        button.addEventListener('click', () => menu.parentElement.querySelector('button[aria-expanded="true"]')?.click());
+        return button;
+    });
+    function showActive(active) {
+        for (const button of buttons) button.setAttribute('aria-pressed', String(active));
+        if (homeButton) homeButton.querySelector('.menu-value').textContent = active ? 'On' : 'Off';
+    }
+    if (host) {
+        const sync = () => showActive(host.active);
+        sync();
+        for (const button of buttons) button.addEventListener('click', () => host.toggle());
+        window.parent.addEventListener('portfolio-hand-state', sync);
+        window.addEventListener('pagehide', () => window.parent.removeEventListener('portfolio-hand-state', sync), { once: true });
+        return;
+    }
+    const choiceKey = 'portfolioHandControls';
+    function remember(value) {
+        try { sessionStorage.setItem(choiceKey, value); } catch { /* Storage is optional. */ }
+    }
+    let preference;
+    try { preference = sessionStorage.getItem(choiceKey); } catch { /* Private browsing. */ }
+    const cards = [...document.querySelectorAll('#collections .nav-card[data-gallery]')];
+    let selected = 0;
+    const exhibit = document.getElementById('exhibit-iframe');
     const panel = document.createElement('section');
     panel.className = 'hand-preview';
     panel.hidden = true;
@@ -57,21 +92,19 @@ function install() {
     document.body.append(panel);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
     const status = panel.querySelector('[role="status"]'), stopButton = panel.querySelector('button');
-    const buttons = menus.map(menu => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'portfolio-menu-item';
-        button.setAttribute('aria-pressed', 'false');
-        button.innerHTML = '<span>Hand Controls</span>';
-        button.addEventListener('click', () => {
-            if (session) { stop(); return; }
-            menu.parentElement.querySelector('button[aria-expanded="true"]')?.click();
-            start();
-        });
-        menu.insertBefore(button, menu.querySelector(':scope > footer, :scope > #fps-counter'));
-        return button;
-    });
+    const hint = panel.querySelector('small');
+    const photoHint = hint.textContent;
     let session = null;
+    function publish() {
+        showActive(Boolean(session));
+        window.dispatchEvent(new Event('portfolio-hand-state'));
+    }
+    function toggle() {
+        if (session) { remember('off'); stop(); }
+        else start();
+    }
+    for (const button of buttons) button.addEventListener('click', toggle);
+    if (homeButton) window.portfolioHandControls = { get active() { return Boolean(session); }, toggle };
 
     function stop(message = '') {
         const current = session;
@@ -82,7 +115,8 @@ function install() {
             current.video.srcObject = null;
             current.detector?.close();
         }
-        for (const button of buttons) button.setAttribute('aria-pressed', 'false');
+        publish();
+        cards[selected]?.classList.remove('hand-selected');
         canvas.hidden = true;
         panel.querySelector('small').hidden = true;
         status.textContent = message;
@@ -90,9 +124,31 @@ function install() {
         panel.hidden = !message;
     }
 
-    function navigate(action) {
-        const app = window.galleryApp;
-        if (!app?.images?.length || !action) return;
+    function surface() {
+        if (!exhibit?.parentElement.classList.contains('active')) return document;
+        try { return exhibit.contentDocument; } catch { return null; }
+    }
+
+    function navigate(action, target) {
+        if (!action || !target) return;
+        if (homeButton && target === document) {
+            if (!cards.length) return;
+            if (action === 'toggle') {
+                document.getElementById('btn-skip-intro')?.click();
+                if (!document.getElementById('welcome-screen').classList.contains('hidden')) window.startExperience();
+                // Keep the camera and its permission in this document on phones as well.
+                window.handleNav(cards[selected].getAttribute('href'), true, true);
+            } else {
+                cards[selected].classList.remove('hand-selected');
+                selected = (selected + (action === 'next' ? 1 : -1) + cards.length) % cards.length;
+                const card = cards[selected];
+                card.classList.add('hand-selected');
+                if (card.getClientRects().length) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
+            return;
+        }
+        const app = target.defaultView?.galleryApp;
+        if (!app?.images?.length) return;
         if (action === 'next') app.next();
         else if (action === 'previous') app.prev();
         else if (app.viewState.getState() === 'explore') app.selectImage(app.currentIndex, true);
@@ -104,7 +160,7 @@ function install() {
         video.muted = true;
         video.playsInline = true;
         const active = session = { video };
-        for (const button of buttons) button.setAttribute('aria-pressed', 'true');
+        publish();
         panel.hidden = false;
         canvas.hidden = true;
         stopButton.textContent = 'Stop Camera';
@@ -133,6 +189,7 @@ function install() {
             });
             if (session !== active) { detector.close(); return; }
             active.detector = detector;
+            remember('on');
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
             panel.querySelector('small').hidden = false;
@@ -165,8 +222,14 @@ function install() {
                         }
                         const text = points ? 'Hand detected' : 'Show your hand';
                         if (status.textContent !== text) status.textContent = text;
-                        const blocked = document.querySelector('dialog[open], #settingsModal.visible, #licenseOverlay:not(.hidden), .vlm-panel.vlm-open, #controls-container.expanded, #viewer-controls-container.expanded');
-                        navigate(readGesture(blocked ? null : points, now));
+                        const target = surface();
+                        const blockers = 'dialog[open], #settings-overlay.visible, #settingsModal.visible, #licenseOverlay:not(.hidden), .vlm-panel.vlm-open, #controls-container.expanded, #viewer-controls-container.expanded';
+                        const blocked = !target || document.querySelector(blockers) || (target !== document && target.querySelector(blockers));
+                        navigate(readGesture(blocked ? null : points, now), target);
+                        const instruction = homeButton && target === document && cards.length
+                            ? `${cards[selected].querySelector('h3').textContent} · Swipe to choose an album. Hold a pinch to open it.`
+                            : photoHint;
+                        if (hint.textContent !== instruction) hint.textContent = instruction;
                     } catch { stop('Hand tracking stopped. Enable Hand Controls to retry.'); return; }
                 }
                 active.frame = requestAnimationFrame(update);
@@ -177,9 +240,16 @@ function install() {
                 error.name === 'NotFoundError' ? 'No webcam found.' : 'Could not start hand controls. ' + error.message);
         }
     }
-    stopButton.addEventListener('click', () => stop());
+    stopButton.addEventListener('click', () => { remember('off'); stop(); });
     window.addEventListener('pagehide', () => stop());
-    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+    const autoStart = homeButton ? preference !== 'off' && !new URLSearchParams(location.search).has('settings') : preference === 'on';
+    let pendingStart = autoStart;
+    function visibilityChanged() {
+        if (document.hidden) { stop(); return; }
+        if (pendingStart) { pendingStart = false; start(); }
+    }
+    document.addEventListener('visibilitychange', visibilityChanged);
+    visibilityChanged();
 }
 
 if (typeof document !== 'undefined') install();

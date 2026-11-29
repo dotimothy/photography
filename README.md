@@ -16,7 +16,7 @@ Choose **Galleries** to open the 2D gallery wall. This walkthrough enters Astron
 
 ![The gallery wall opens into the Astronomy grid. Selecting a star field opens the picture viewer, then the details panel shows its exposure settings.](docs/walkthroughs/gallery.gif)
 
-In an album, choose **Menu → Hand Controls** and allow the front camera. The mirrored preview shows the detected hand. Swipe left for the next photo or right for the previous one. Hold a thumb-and-index pinch to open or close the selected photo. **Stop Camera** releases the webcam.
+The portfolio requests camera access on arrival. Allow it to see the mirrored hand preview on the opening page. Swipe to choose an album and hold a thumb-and-index pinch to enter. Inside the album, swipe left or right to browse photos and pinch to open or close one. **Stop Camera** turns tracking off for the tab. **Hand Controls** in the menu starts it again.
 
 ### Explore About Me and the Gear Bag
 
