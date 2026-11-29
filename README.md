@@ -24,6 +24,8 @@ To zoom with one hand, point at a photo or the scene and touch your thumb to you
 
 Open the menu and choose **Settings → Controls** to adjust startup or choose **Auto (GPU First)**, **GPU**, or **CPU**. Auto falls back to CPU if GPU tracking fails.
 
+If the cursor feels off-center or clicking feels unreliable, choose **Calibrate Hand Controls** in the hand preview or in **Settings → Controls**. Rest your wrist, point comfortably toward the center with your thumb apart, then hold a natural thumb–index pinch when prompted. Each pose is captured automatically. The portfolio remembers your resting aim and pinch distance in this browser.
+
 Under **Webcam**, the default requests the highest resolution, then the highest frame rate at that size. With tracking on, the panel checks which resolutions the camera accepts. The **Resolution** and **Frame Rate** selectors show the automatic mode in pixels and FPS. Choose a preset or **Custom**, then select **Apply Webcam Settings**. **Active Webcam** shows the mode the browser applied. The portfolio remembers your choice for that webcam. The readout shows the negotiated webcam mode alongside the measured tracking FPS.
 
 ### Explore About Me and the Gear Bag

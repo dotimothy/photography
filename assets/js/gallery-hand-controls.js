@@ -1,6 +1,7 @@
 // One camera session follows the portfolio from its landing page into embedded albums.
-import { createHandPointer } from './hand-pointer.js';
+import { createHandPointer, handPoint } from './hand-pointer.js';
 import { openHandCamera, bindCameraSettings } from './hand-camera.js';
+import { createCalibration, loadCalibration } from './hand-calibration.js';
 
 const visionURL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32';
 const modelURL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -69,6 +70,8 @@ function bindTrackingSettings(owner) {
             <label class="setting-row"><span class="setting-label">Start On Homepage Load</span><input type="checkbox" id="hand-tracking-autostart"></label>
             <label class="setting-row"><span class="setting-label">Tracking Engine</span>
                 <select class="setting-select" id="hand-tracking-engine"><option value="auto">Auto (GPU First)</option><option>GPU</option><option>CPU</option></select></label>
+            <button type="button" data-calibrate>Calibrate Hand Controls</button>
+            <p class="rendering-note" data-calibration-status></p>
         </fieldset>`;
     const active = pane.querySelector('#hand-tracking-active');
     const autoStart = pane.querySelector('#hand-tracking-autostart');
@@ -81,6 +84,8 @@ function bindTrackingSettings(owner) {
         <p class="rendering-note">${zoomHint}</p>
     </fieldset>`);
     const engine = pane.querySelector('#hand-tracking-engine');
+    const calibrate = pane.querySelector('[data-calibrate]');
+    calibrate.onclick = () => owner.portfolioHandControls?.calibrate();
     const sync = () => {
         const tracker = owner.portfolioHandControls;
         active.disabled = !tracker;
@@ -90,6 +95,10 @@ function bindTrackingSettings(owner) {
         pane.querySelector('[data-hand-metrics]').textContent = tracker?.metrics.split(' · ')[0] || '';
         syncCamera();
         engine.value = tracker?.engine || 'auto';
+        calibrate.disabled = !tracker?.ready;
+        calibrate.textContent = tracker?.calibrated ? 'Recalibrate Hand Controls' : 'Calibrate Hand Controls';
+        pane.querySelector('[data-calibration-status]').textContent = tracker?.calibrated ? 'Personal calibration active.' :
+            calibrate.disabled ? 'Turn on hand tracking to calibrate.' : 'Set your resting pointer position and pinch distance.';
     };
     engine.onchange = () => owner.portfolioHandControls?.setEngine(engine.value);
     active.addEventListener('change', () => owner.portfolioHandControls?.toggle());
@@ -158,6 +167,17 @@ function install() {
         try { pendingStart = sessionStorage.getItem(choiceKey) === 'on'; } catch { /* Storage is optional. */ }
     }
     const pointer = createHandPointer();
+    let profile = loadCalibration();
+    const calibration = createCalibration(result => {
+        if (result !== undefined) profile = result;
+        pointer.reset();
+        publish();
+    });
+    function calibrate() {
+        if (!session?.running || session.camera?.scanning) return;
+        pointer.reset();
+        calibration.start(Boolean(profile));
+    }
     let engine = savedEngine();
     function setEngine(value) {
         if (!['auto', 'GPU', 'CPU'].includes(value)) return;
@@ -190,10 +210,12 @@ function install() {
     panel.className = 'hand-preview';
     panel.hidden = true;
     panel.setAttribute('aria-label', 'Hand Controls');
-    panel.innerHTML = '<canvas width="320" height="240" aria-label="Mirrored webcam with detected hand landmarks"></canvas><span role="status"></span><span data-hand-metrics></span><small></small><button type="button">Stop Camera</button>';
+    panel.innerHTML = '<canvas width="320" height="240" aria-label="Mirrored webcam with detected hand landmarks"></canvas><span role="status"></span><span data-hand-metrics></span><small></small><button type="button" data-calibrate>Calibrate Hand Controls</button><button type="button" data-stop>Stop Camera</button>';
     document.body.append(panel);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
-    const status = panel.querySelector('[role="status"]'), stopButton = panel.querySelector('button');
+    const status = panel.querySelector('[role="status"]'), stopButton = panel.querySelector('[data-stop]');
+    const calibrationButton = panel.querySelector('[data-calibrate]');
+    calibrationButton.onclick = calibrate;
     const hint = panel.querySelector('small');
     const metrics = panel.querySelector('[data-hand-metrics]');
     function expand(open) {
@@ -208,6 +230,8 @@ function install() {
     function publish() {
         showActive(Boolean(session));
         const tracking = session?.running && !session.camera?.scanning ? 'active' : session ? 'starting' : 'off';
+        calibrationButton.disabled = tracking !== 'active';
+        calibrationButton.textContent = profile ? 'Recalibrate Hand Controls' : 'Calibrate Hand Controls';
         launcher.dataset.tracking = tracking;
         badge.hidden = tracking === 'off';
         badge.textContent = tracking === 'active' ? 'ON' : '…';
@@ -228,6 +252,9 @@ function install() {
             return delegate ? `${status.textContent} · ${delegate}` : status.textContent;
         },
         get camera() { return session?.camera; },
+        get ready() { return Boolean(session?.running && !session.camera?.scanning); },
+        get calibrated() { return Boolean(profile); },
+        calibrate,
         discoverCamera() { return session?.camera?.discover(publish); },
         setCamera(size, fps) { return session?.camera?.choose(size, fps, publish); },
         get metrics() { return session?.metrics || ''; },
@@ -250,6 +277,7 @@ function install() {
     function stop(message = '', detail = '') {
         const current = session;
         session = null;
+        calibration.cancel();
         pointer.reset();
         if (current) {
             if (current.video.cancelVideoFrameCallback) current.video.cancelVideoFrameCallback(current.frame);
@@ -405,7 +433,12 @@ function install() {
                         }
                         active.running = true;
                         setStatus(hands.length > 1 ? 'Two Hands Detected' : hands.length ? 'Hand Detected' : 'Show Your Hand');
-                        pointer.update(hands, video.videoWidth / video.videoHeight || 1);
+                        const aspect = video.videoWidth / video.videoHeight || 1;
+                        if (calibration.active) {
+                            calibration.sample(hands.length === 1 ? handPoint(hands[0], aspect, 1, 1) : null, now);
+                        } else {
+                            pointer.update(hands, aspect, profile ?? undefined);
+                        }
                     } catch {
                         if (session === active) stop('Hand Tracking Stopped', 'Enable Hand Controls to retry.');
                         return;

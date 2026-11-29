@@ -35,7 +35,13 @@ try {
                     return { close() {}, setOptions(options) { window.testHandLimit = options.numHands; }, detectForVideo(video) {
                         if (delegate === 'GPU' && window.failGPUFrame) throw Error('GPU context lost');
                         const input = window.testHand;
+                        window.handFrameCount = window.detectedTestHand === input ? window.handFrameCount + 1 : 1;
                         window.detectedTestHand = input;
+                        if (window.dropOneFrame) {
+                            window.dropOneFrame = false;
+                            queueMicrotask(() => { window.heldDuringDropout = Boolean(document.querySelector('.hand-cursor.pinched')); });
+                            return { landmarks: [] };
+                        }
                         const hands = !input ? [] : Array.isArray(input) ? input : [input];
                         const landmarks = hands.slice(0, window.testHandLimit).map(hand => {
                             const points = Array.from({ length: 21 }, () => ({ x: hand.x, y: 0.5 }));
@@ -51,6 +57,15 @@ try {
                                 points[4] = { x: tip.x + (hand.thumbOffset ?? (hand.pinch ? 0.01 : 0.08)), y: tip.y };
                                 points[12] = { x: points[4].x + (hand.middle ? 0.01 : 0.09), y: tip.y };
                                 if (hand.spread !== undefined) points[8].x = points[4].x - hand.spread;
+                                if (window.injectBadLandmarks) {
+                                    window.injectBadLandmarks = false;
+                                    points[8].y += 0.12;
+                                    points[4] = { ...points[8] };
+                                    queueMicrotask(() => {
+                                        const cursor = document.querySelector('.hand-cursor');
+                                        window.glitchResult = [cursor.style.left, cursor.style.top, cursor.classList.contains('pinched')];
+                                    });
+                                }
                             }
                             return points;
                         });
@@ -71,7 +86,7 @@ try {
         }, {x,y,pinch,middle,spread});
         await page.waitForFunction(({ x, y, pinch }) => {
             const cursor = document.querySelector('.hand-cursor');
-            return window.detectedTestHand === window.testHand && cursor?.classList.contains('pinched') === pinch &&
+            return window.detectedTestHand === window.testHand && window.handFrameCount >= 2 && cursor?.classList.contains('pinched') === pinch &&
                 Math.hypot(parseFloat(cursor.style.left) - Math.max(0, Math.min(innerWidth - 1, x)), parseFloat(cursor.style.top) - Math.max(0, Math.min(innerHeight - 1, y))) < 3;
         }, { x, y, pinch: pinch || middle });
     }
@@ -87,7 +102,7 @@ try {
         await page.evaluate(({ x, y, thumbOffset }) => {
             window.testHand = { x: 0.5, cursor: { x, y }, thumbOffset };
         }, { x, y, thumbOffset });
-        await page.waitForFunction(() => window.detectedTestHand === window.testHand);
+        await page.waitForFunction(() => window.detectedTestHand === window.testHand && window.handFrameCount >= 3);
     }
     const lx = box.x + box.width / 2, ly = box.y + box.height / 2;
     assert.equal(await launcher.getAttribute('data-tracking'), 'active');
@@ -100,11 +115,18 @@ try {
         await point(lx + 18 + offset, ly, false);
         assert.deepEqual(await cursorPosition(), steady);
     }
+    await page.evaluate(() => { window.injectBadLandmarks = true; });
+    await page.waitForFunction(() => window.glitchResult);
+    assert.deepEqual(await page.evaluate(() => window.glitchResult), [...steady, false]);
     assert.match(await page.locator('.hand-tooltip').innerText(), /Active/);
     await page.evaluate(() => {
         window.launcherClicks = 0;
         document.querySelector('#btn-hand-controls').addEventListener('click', () => launcherClicks++);
     });
+    await point(lx + 18, ly, true);
+    await page.evaluate(() => { window.dropOneFrame = true; });
+    await page.waitForFunction(() => window.heldDuringDropout !== undefined);
+    assert.equal(await page.evaluate(() => window.heldDuringDropout), true);
     await point(lx + 18, ly, true);
     await page.evaluate(() => { window.testHand = null; });
     await page.waitForFunction(() => !document.querySelector('[data-hand-hover]') && !document.querySelector('.hand-cursor'));
@@ -156,6 +178,8 @@ try {
     await page.waitForFunction(value => Number(document.querySelector('#render-star-brightness').value) > value, initialValue);
     await point(sx + slide, sy, false);
     await pinchControl(page.getByRole('button', { name: 'Controls', exact: true }));
+    await page.locator('[data-hand-settings] [data-calibrate]').click();
+    await page.getByRole('dialog', { name: 'Calibrate Hand Controls' }).getByRole('button', { name: 'Cancel' }).click();
     const engine = page.getByLabel('Tracking Engine');
     await engine.selectOption('CPU');
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
@@ -325,7 +349,8 @@ try {
                 tip: { x: 0.76 - px * 0.52 / innerWidth, y: 0.2 + y * 0.6 / innerHeight } }));
             window.testHand = reverse ? hands.reverse() : hands;
         }, { x, y, span, pinch, reverse });
-        await page.waitForFunction(pinch => window.portfolioHandControls.status.startsWith('Two Hands Detected') && Boolean(document.querySelector('.hand-cursor.two-hands.pinched')) === pinch, pinch);
+        await page.waitForFunction(pinch => window.detectedTestHand === window.testHand && window.handFrameCount >= 2 &&
+            window.portfolioHandControls.status.startsWith('Two Hands Detected') && Boolean(document.querySelector('.hand-cursor.two-hands.pinched')) === pinch, pinch);
     }
     const distance = () => page.evaluate(() => camera.position.distanceTo(controls.target));
     const beforeZoom = await distance();
@@ -434,6 +459,34 @@ try {
     assert.equal(await page.locator('#about-section-picker').inputValue(), '1');
     assert.equal(await page.evaluate(() => testStreams.length), 1);
     console.log('About section swipes work embedded and standalone. Vertical drags scroll the current card.');
+    await page.evaluate(() => { window.testHand = null; });
+    await page.locator('.hand-launcher').click();
+    await page.getByRole('button', { name: 'Calibrate Hand Controls' }).click();
+    const calibration = page.getByRole('dialog', { name: 'Calibrate Hand Controls' });
+    await calibration.waitFor();
+    const size = page.viewportSize();
+    const restingX = size.width * 0.36, restingY = size.height * 0.62;
+    await pinchSample(restingX, restingY, 0.11);
+    await calibration.getByText(/2 of 2/).waitFor();
+    await pinchSample(restingX, restingY + 25, 0.039);
+    await calibration.waitFor({ state: 'hidden' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.portfolioHandControls?.metrics && window.portfolioHandControls.calibrated);
+    await pinchSample(restingX, restingY, 0.11);
+    const calibratedCursor = page.locator('.hand-cursor');
+    const centered = await calibratedCursor.evaluate(el => [parseFloat(el.style.left), parseFloat(el.style.top)]);
+    assert.ok(Math.hypot(centered[0] - size.width / 2, centered[1] - size.height / 2) < 3);
+    await pinchSample(restingX, restingY, 0.039);
+    assert.equal(await calibratedCursor.evaluate(el => el.classList.contains('pinched')), true);
+    await page.evaluate(() => { window.testHand = null; });
+    await page.locator('.hand-launcher').click();
+    await page.getByRole('button', { name: 'Recalibrate Hand Controls' }).click();
+    await calibration.getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(await page.evaluate(() => window.portfolioHandControls.calibrated), true);
+    await page.getByRole('button', { name: 'Recalibrate Hand Controls' }).click();
+    await calibration.getByRole('button', { name: 'Use Default Calibration' }).click();
+    assert.equal(await page.evaluate(() => window.portfolioHandControls.calibrated), false);
+    console.log('Personal aim and pinch calibration survives reload and an isolated landmark spike is rejected.');
     console.log('A hover survives pinch jitter, a lost hand cancels the click, and a captured drag continues past the screen edge.');
     console.log('One-hand and two-hand gestures navigate the scene and album photos without changing modes.');
     console.log('Hand pointing opens controls, scrolls the page and rotates the 3D scene. Album Settings controls the same camera.');

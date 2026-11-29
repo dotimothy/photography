@@ -1,19 +1,21 @@
 import { handKeyboard } from './hand-keyboard.js';
 import { navigationSurface, moveSurface } from './hand-navigation.js';
+import { defaultCalibration } from './hand-calibration.js';
 
 function edge(value, size) {
     return Math.max(0, Math.min(size - 1, value));
 }
 
-export function handPoint(points, aspect, width, height) {
+export function handPoint(points, aspect, width, height, calibration = defaultCalibration) {
+    if (![0, 4, 5, 8, 9, 12, 17].every(i => Number.isFinite(points?.[i]?.x) && Number.isFinite(points[i].y))) return null;
     const distance = (a, b) => Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y);
     const palm = Math.max(distance(5, 17), distance(0, 9) * 0.8);
     if (palm < 0.035) return null;
     // Measure finger travel from the index knuckle in palm widths. Keeping these
     // coordinates unclamped also lets a captured gesture continue at the screen edge.
     const knuckle = points[5], tip = points[8];
-    const fingerX = x => (0.5 + (knuckle.x - x) * aspect / (1.25 * palm)) * width;
-    const fingerY = y => (0.5 + ((y - knuckle.y) / palm + 0.55) / 0.92) * height;
+    const fingerX = x => (1 - calibration.centerX + (knuckle.x - x) * aspect / (1.25 * palm)) * width;
+    const fingerY = y => (1 - calibration.centerY + ((y - knuckle.y) / palm + 0.55) / 0.92) * height;
     return { x: fingerX(tip.x), y: fingerY(tip.y),
         gripX: fingerX((points[4].x + points[12].x) / 2),
         gripY: fingerY((points[4].y + points[12].y) / 2),
@@ -50,7 +52,25 @@ function capturedPoint(doc, x, y) {
 }
 
 const actionSelector = 'button, a[href], input, textarea, label, select, summary, [role="button"], .toggle-switch, .thumb';
-const pinchClosed = 0.32, pinchOpen = 0.52;
+
+// A single bad frame should neither move the pointer nor close or release a pinch.
+// Match each short history by wrist position because detections can change order.
+function filterFrames(points, history) {
+    const available = history.slice();
+    return points.map(point => {
+        const distance = track => Math.hypot(point.wrist.x - track.last.wrist.x, point.wrist.y - track.last.wrist.y);
+        available.sort((a, b) => distance(a) - distance(b));
+        const track = available.length && distance(available[0]) < 0.20 ? available.shift() : null;
+        const filtered = { ...point };
+        if (track?.previous) {
+            for (const key of ['x', 'y', 'gripX', 'gripY', 'cameraX', 'cameraY', 'gap', 'middleGap']) {
+                const a = track.previous[key], b = track.last[key];
+                filtered[key] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), point[key]));
+            }
+        }
+        return { previous: track?.last ?? point, last: point, filtered };
+    });
+}
 
 function clickTarget(element) {
     return element?.closest(actionSelector) || element;
@@ -88,6 +108,7 @@ export function createHandPointer() {
     let hover = null, buttonPinch = null;
     const styled = new WeakSet([document]);
     let position, lastPointTime, press, choices, pair, grip, wrist, armed = false, middleArmed = false;
+    let history = [], lastSeen = 0, missedFrame = false;
 
     function setHover(next) {
         const previous = hover;
@@ -183,6 +204,8 @@ export function createHandPointer() {
         cursor.remove();
         cursor.classList.remove('two-hands', 'transforming', 'pinched', 'paging');
         pair = grip = null;
+        history = [];
+        missedFrame = false;
         press = position = wrist = null;
         armed = middleArmed = false;
     }
@@ -202,7 +225,7 @@ export function createHandPointer() {
         }
     }
 
-    function updatePair(a, b) {
+    function updatePair(a, b, pinchClosed, pinchOpen) {
         const x = (a.cameraX + b.cameraX) / 2, y = (a.cameraY + b.cameraY) / 2;
         const span = Math.hypot(a.cameraX - b.cameraX, a.cameraY - b.cameraY);
         if (!pair) {
@@ -232,10 +255,29 @@ export function createHandPointer() {
         tooltip.classList.toggle('above', y > innerHeight - 60);
     }
 
-    function update(hands, aspect) {
-        const points = hands.map(hand => handPoint(hand, aspect, innerWidth, innerHeight)).filter(Boolean);
-        if (!points.length) { reset(true); return; }
-        if (!grip && points.length === 2 && updatePair(points[0], points[1])) return;
+    function update(hands, aspect, calibration = defaultCalibration) {
+        const now = performance.now();
+        const measured = hands.map(hand => handPoint(hand, aspect, innerWidth, innerHeight, calibration)).filter(Boolean);
+        if (!measured.length) {
+            missedFrame = true;
+            if (now - lastSeen > 220) reset(true);
+            return;
+        }
+        if (missedFrame) {
+            // Resume a short dropout only if the same pinch is still visibly held.
+            // Seeing an open hand after a gap must never dispatch a release click.
+            if (now - lastSeen > 220 || pair || (buttonPinch && !press) ||
+                (press && (measured.length !== 1 || measured[0].gap >= calibration.closed)) ||
+                (grip && (measured.length !== 1 || measured[0].middleGap >= defaultCalibration.closed))) reset(true);
+            history = [];
+            missedFrame = false;
+        }
+        if (wrist && !measured.some(p => Math.hypot(p.wrist.x - wrist.x, p.wrist.y - wrist.y) < 0.20)) reset(true);
+        lastSeen = now;
+        history = filterFrames(measured, history);
+        const points = history.map(track => track.filtered);
+        const { closed: pinchClosed, open: pinchOpen } = calibration;
+        if (!grip && points.length === 2 && updatePair(points[0], points[1], pinchClosed, pinchOpen)) return;
         if (pair) reset();
         // MediaPipe can reorder detections. A resting second hand should not steal the pointer.
         if (points.length === 2 && wrist) {
@@ -249,11 +291,10 @@ export function createHandPointer() {
         // A minimum span keeps small landmark errors from jumping the scale near contact.
         const span = Math.max(0.28, gap);
         if (grip) {
-            if (middleGap > pinchOpen || !grip.surface.isConnected) reset(true);
+            if (middleGap > defaultCalibration.open || !grip.surface.isConnected) reset(true);
             else transform(grip, gripX + grip.offsetX, gripY + grip.offsetY, span, 0.07);
             return;
         }
-        const now = performance.now();
         // Curling the index finger can move its tip a button-height before contact.
         // Capture the last displayed aim as soon as the thumb and index start closing.
         if (!press && !buttonPinch && armed && hover?.target.matches(actionSelector) &&
@@ -291,7 +332,8 @@ export function createHandPointer() {
         else {
             const dx = x - position.x, dy = y - position.y;
             const travel = Math.hypot(dx, dy);
-            const jitterRadius = Math.min(8, Math.max(3, Math.min(innerWidth, innerHeight) * 0.006));
+            const baseRadius = Math.min(8, Math.max(3, Math.min(innerWidth, innerHeight) * 0.006));
+            const jitterRadius = Math.min(14, Math.max(baseRadius, Math.hypot(calibration.noiseX * innerWidth, calibration.noiseY * innerHeight)));
             if (travel > jitterRadius) {
                 // Settle gently onto a target at any webcam FPS. Large sweeps catch up faster.
                 const responseMs = travel < jitterRadius * 5 ? 100 : 45;
@@ -306,7 +348,7 @@ export function createHandPointer() {
         showCursor(position.x, position.y);
         if (middleGap > 0.48) middleArmed = true;
         if (gap > pinchOpen) armed = true;
-        if (!press && !buttonPinch && middleArmed && middleGap < pinchClosed && gap > pinchOpen) {
+        if (!press && !buttonPinch && middleArmed && middleGap < defaultCalibration.closed && gap > pinchOpen) {
             const surface = navigationSurface(hit.element);
             if (surface) {
                 grip = { surface, ...capturedPoint(hit.doc, position.x, position.y), span,
