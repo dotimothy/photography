@@ -438,6 +438,12 @@ async function start() {
     }
     select.addEventListener('change', showProduct);
 
+    function rotateBy(dx, dy) {
+        yaw += dx * .012;
+        pitch = THREE.MathUtils.clamp(pitch + dy * .012, -1.4, 1.4);
+        draw();
+    }
+    stage.addEventListener('portfolio-hand-transform', ({ detail }) => rotateBy(detail.dx, detail.dy));
     let drag;
     stage.addEventListener('pointerdown', event => {
         if (event.button !== 0) return;
@@ -446,10 +452,8 @@ async function start() {
     });
     stage.addEventListener('pointermove', event => {
         if (drag?.id !== event.pointerId) return;
-        yaw += (event.clientX - drag.x) * .012;
-        pitch = THREE.MathUtils.clamp(pitch + (event.clientY - drag.y) * .012, -1.4, 1.4);
+        rotateBy(event.clientX - drag.x, event.clientY - drag.y);
         drag.x = event.clientX; drag.y = event.clientY;
-        draw();
     });
     stage.addEventListener('lostpointercapture', () => { drag = null; });
     stage.addEventListener('keydown', event => {

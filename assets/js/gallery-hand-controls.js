@@ -2,6 +2,7 @@
 import { createHandPointer, handPoint } from './hand-pointer.js';
 import { openHandCamera, bindCameraSettings } from './hand-camera.js';
 import { createCalibration, loadCalibration } from './hand-calibration.js';
+import { showHandTutorial } from './hand-tutorial.js';
 
 const visionURL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32';
 const modelURL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -78,11 +79,13 @@ function bindTrackingSettings(owner) {
     const output = pane.querySelector('#hand-tracking-status');
     const syncCamera = bindCameraSettings(pane, owner);
     pane.insertAdjacentHTML('beforeend', `<fieldset class="hand-gestures"><legend>Gestures</legend>
+        <button type="button" data-tutorial>One-Hand Tutorial</button>
         <p class="rendering-note">${pointerHint}</p>
         <p class="rendering-note">On an unzoomed album photo, pinch and slide left for the next photo or right for the previous one. Release when the label appears, or slide back to cancel.</p>
         <p class="rendering-note">${oneHandHint}</p>
         <p class="rendering-note">${zoomHint}</p>
     </fieldset>`);
+    pane.querySelector('[data-tutorial]').onclick = () => owner.portfolioHandControls?.showTutorial();
     const engine = pane.querySelector('#hand-tracking-engine');
     const calibrate = pane.querySelector('[data-calibrate]');
     calibrate.onclick = () => owner.portfolioHandControls?.calibrate();
@@ -122,7 +125,6 @@ function install() {
     const homeButton = document.getElementById('btn-hand-controls');
     const about = document.getElementById('about-page');
     const menus = [...document.querySelectorAll('#controls-list, #viewer-controls-list')];
-    if (!homeButton && !about && !menus.length) return;
     let owner = window;
     try {
         while (owner.parent !== owner && owner.parent.portfolioHandControls) owner = owner.parent;
@@ -210,12 +212,13 @@ function install() {
     panel.className = 'hand-preview';
     panel.hidden = true;
     panel.setAttribute('aria-label', 'Hand Controls');
-    panel.innerHTML = '<canvas width="320" height="240" aria-label="Mirrored webcam with detected hand landmarks"></canvas><span role="status"></span><span data-hand-metrics></span><small></small><button type="button" data-calibrate>Calibrate Hand Controls</button><button type="button" data-stop>Stop Camera</button>';
+    panel.innerHTML = '<canvas width="320" height="240" aria-label="Mirrored webcam with detected hand landmarks"></canvas><span role="status"></span><span data-hand-metrics></span><small></small><div class="hand-preview-actions"><button type="button" data-tutorial>One-Hand Tutorial</button><button type="button" data-calibrate>Calibrate Hand Controls</button><button type="button" data-stop>Stop Camera</button></div>';
     document.body.append(panel);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
     const status = panel.querySelector('[role="status"]'), stopButton = panel.querySelector('[data-stop]');
     const calibrationButton = panel.querySelector('[data-calibrate]');
     calibrationButton.onclick = calibrate;
+    panel.querySelector('[data-tutorial]').onclick = showHandTutorial;
     const hint = panel.querySelector('small');
     const metrics = panel.querySelector('[data-hand-metrics]');
     function expand(open) {
@@ -241,8 +244,12 @@ function install() {
         window.dispatchEvent(new Event('portfolio-hand-state'));
     }
     function toggle() {
-        if (session) stop();
+        if (session) stopByUser();
         else { expand(true); start(); }
+    }
+    function stopByUser() {
+        try { sessionStorage.setItem(choiceKey, 'off'); } catch { /* Storage is optional. */ }
+        stop();
     }
     for (const button of buttons) button.addEventListener('click', toggle);
     window.portfolioHandControls = {
@@ -255,6 +262,7 @@ function install() {
         get ready() { return Boolean(session?.running && !session.camera?.scanning); },
         get calibrated() { return Boolean(profile); },
         calibrate,
+        showTutorial: showHandTutorial,
         discoverCamera() { return session?.camera?.discover(publish); },
         setCamera(size, fps) { return session?.camera?.choose(size, fps, publish); },
         get metrics() { return session?.metrics || ''; },
@@ -454,7 +462,7 @@ function install() {
             else stop('Could Not Start Hand Controls', error.message);
         }
     }
-    stopButton.addEventListener('click', () => stop());
+    stopButton.addEventListener('click', stopByUser);
 
     function suspend() {
         if (!session) return;

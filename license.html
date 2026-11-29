@@ -302,6 +302,11 @@ SOFTWARE.</pre>
             const label = back.querySelector('.portfolio-return-label');
             // Copies of this page live beside each gallery, two folders below the homepage.
             const home = /\/portfolios\/[^/]+\/[^/]*$/.test(location.pathname) ? '../../' : './';
+            const handStyles = document.createElement('link');
+            handStyles.rel = 'stylesheet';
+            handStyles.href = home + 'assets/css/hand-controls.css';
+            document.head.append(handStyles);
+            import(home + 'assets/js/gallery-hand-controls.js');
             back.href = home + 'index.html?mode=3d';
             const watermark = document.querySelector('.license-watermark');
             if (watermark) watermark.src = home + 'assets/watermark.png';

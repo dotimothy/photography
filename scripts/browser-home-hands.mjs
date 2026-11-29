@@ -143,6 +143,24 @@ try {
     await page.locator('.hand-preview canvas').waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => testStreams.length), 1);
     assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU']);
+    const preview = page.locator('.hand-preview');
+    const previewRect = await preview.boundingBox();
+    assert.ok(previewRect.width >= 350 && previewRect.x + previewRect.width <= 390);
+    await pinchControl(preview.getByRole('button', { name: 'One-Hand Tutorial' }));
+    const guide = page.getByRole('dialog', { name: 'One-Hand Tutorial' });
+    // The test browser requests reduced motion. Playback starts on request.
+    await pinchControl(guide.getByRole('button', { name: 'Play Animation' }));
+    const demo = guide.locator('canvas');
+    const initialFrame = await demo.evaluate(el => el.toDataURL());
+    await page.waitForFunction(frame => document.querySelector('.hand-tutorial canvas').toDataURL() !== frame, initialFrame);
+    await pinchControl(guide.getByRole('button', { name: 'Pause Animation' }));
+    for (const heading of ['Scroll and rotate','Turn a page','Zoom and pan','Choose and type']) {
+        await pinchControl(guide.getByRole('button', { name: 'Next', exact: true }));
+        await guide.getByRole('heading', { name: heading }).waitFor();
+    }
+    await pinchControl(guide.getByRole('button', { name: 'Done' }));
+    await pinchControl(launcher);
+    await preview.waitFor({ state: 'hidden' });
     const menu = page.locator('#btn-controls-toggle');
     const homeMenuBox = await menu.boundingBox();
     const menuX = homeMenuBox.x + homeMenuBox.width / 2, menuY = homeMenuBox.y + homeMenuBox.height / 2;
@@ -270,6 +288,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('.hand-cursor.pinched'));
     await point(cx + 12, cy, false);
     assert.equal(await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex), selectedIndex);
+    await pinchControl(launcher);
     await page.getByRole('button', { name: 'Stop Camera', exact: true }).click();
     assert.equal(await page.evaluate(() => testStreams[0].getVideoTracks()[0].readyState), 'ended');
     // Older builds saved Stop Camera for the entire tab. A fresh home page should try again.
@@ -458,6 +477,20 @@ try {
     await aboutSwipe(page, -65, 0, 'Release for next section');
     assert.equal(await page.locator('#about-section-picker').inputValue(), '1');
     assert.equal(await page.evaluate(() => testStreams.length), 1);
+    await pinchControl(page.locator('#about-next'));
+    await pinchControl(page.locator('#about-next'));
+    const gear = page.locator('#gear-preview canvas');
+    await gear.scrollIntoViewIfNeeded();
+    const gearBox = await gear.boundingBox();
+    const gx = gearBox.x + gearBox.width / 2, gy = gearBox.y + gearBox.height / 2;
+    await point(gx, gy, false);
+    await point(gx, gy, true);
+    const gearBefore = await gear.screenshot({ style: '.hand-cursor { visibility: hidden }' });
+    await point(gx + 40, gy - 18, true);
+    await point(gx + 40, gy - 18, false);
+    await point(gx, gy, false);
+    assert.equal(gearBefore.equals(await gear.screenshot({ style: '.hand-cursor { visibility: hidden }' })), false);
+    assert.equal(await page.locator('#about-section-picker').inputValue(), '3');
     console.log('About section swipes work embedded and standalone. Vertical drags scroll the current card.');
     await page.evaluate(() => { window.testHand = null; });
     await page.locator('.hand-launcher').click();
@@ -486,6 +519,20 @@ try {
     await page.getByRole('button', { name: 'Recalibrate Hand Controls' }).click();
     await calibration.getByRole('button', { name: 'Use Default Calibration' }).click();
     assert.equal(await page.evaluate(() => window.portfolioHandControls.calibrated), false);
+    for (const path of ['contact.html','linktree.html','license.html','portfolios/food/license.html','portfolios/food/immersive.html']) {
+        await page.goto(base + '/' + path, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => window.portfolioHandControls?.ready);
+        assert.equal(await page.evaluate(() => testStreams.length), 1);
+        if (path === 'contact.html') {
+            const prints = page.locator('[data-inquiry="prints"]');
+            await pinchControl(prints);
+            assert.equal(await prints.getAttribute('aria-pressed'), 'true');
+        }
+        await pinchControl(page.locator('.hand-launcher'));
+        await pinchControl(page.locator('.hand-preview [data-tutorial]'));
+        await guide.waitFor();
+        await pinchControl(guide.getByRole('button', { name: 'Close' }));
+    }
     console.log('Personal aim and pinch calibration survives reload and an isolated landmark spike is rejected.');
     console.log('A hover survives pinch jitter, a lost hand cancels the click, and a captured drag continues past the screen edge.');
     console.log('One-hand and two-hand gestures navigate the scene and album photos without changing modes.');

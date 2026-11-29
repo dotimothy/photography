@@ -193,7 +193,7 @@ export function createHandPointer() {
 
     function reset(keepPopup = false) {
         if (!keepPopup) closeChoices();
-        if (press?.scene && press.doc.defaultView) {
+        if (press?.pointerDrag && press.doc.defaultView) {
             // Cancel the site's tap recognizer and release the scene's drag listeners.
             dispatch(press.element, 'pointercancel', press.last, 0);
             dispatch(press.doc.documentElement, 'pointerup', press.last, 0);
@@ -247,7 +247,8 @@ export function createHandPointer() {
 
     function showCursor(x, y) {
         const topChoice = choices?.ownerDocument === document && choices.matches(':popover-open');
-        const layer = (topChoice && choices) || document.querySelector('dialog:modal') || document.fullscreenElement || document.body;
+        const layer = (topChoice && choices) || document.querySelector('.hand-tutorial:modal') ||
+            document.querySelector('dialog:modal') || document.fullscreenElement || document.body;
         if (cursor.parentNode !== layer) layer.append(cursor);
         cursor.style.left = edge(x, innerWidth) + 'px';
         cursor.style.top = edge(y, innerHeight) + 'px';
@@ -362,11 +363,12 @@ export function createHandPointer() {
         if (!press && armed && gap < pinchClosed) {
             const origin = capturedPoint(hit.doc, position.x, position.y);
             press = { ...hit, ...origin, last: origin, target: clickTarget(hit.element), scroll: scrollContainer(hit.element),
-                scene: hit.element.matches('#mode-3d canvas, #gallery-3d canvas'), dragged: false };
+                pointerDrag: Boolean(hit.element.closest('#mode-3d canvas, #gallery-3d canvas, .vlm-crop-box, .vlm-resize-handle') ||
+                    (!clickTarget(hit.element).matches(actionSelector) && hit.element.closest('.vlm-header, .leaflet-container'))), dragged: false };
             setHover({ ...hit, target: press.target });
             if (choices && !choices.contains(hit.element)) closeChoices();
             if (press.target.matches?.('input[type="range"]:enabled')) moveSlider(press.target, hit);
-            press.surface = hit.element.closest('.input-overlay, #viewport');
+            press.surface = hit.element.closest('.input-overlay, #viewport, #gear-preview');
             if (!press.target.matches(actionSelector) && !hit.element.closest('#gear-preview')) {
                 press.aboutCard = hit.element.closest('#about-page.about-3d > .about-plane:not([inert])');
             }
@@ -374,8 +376,8 @@ export function createHandPointer() {
                 const width = (press.aboutCard || press.surface).clientWidth;
                 press.pageDistance = Math.max(28, Math.min(60, width * 0.08));
             }
-            if (press.surface) press.scene = false;
-            if (press.scene) {
+            if (press.surface) press.pointerDrag = false;
+            if (press.pointerDrag) {
                 dispatch(press.element, 'pointerdown', hit, 1);
                 dispatch(press.element, 'mousedown', hit, 1);
             }
@@ -433,7 +435,7 @@ export function createHandPointer() {
         if (released) {
             press = null;
             buttonPinch = null;
-            if (down.scene) {
+            if (down.pointerDrag) {
                 const end = !down.dragged && travel <= slop ? down : local;
                 dispatch(down.element, 'pointerup', end, 0);
                 dispatch(down.element, 'mouseup', end, 0);
@@ -460,7 +462,7 @@ export function createHandPointer() {
             if (down.surface) {
                 const dx = local.x - down.last.x, dy = local.y - down.last.y;
                 moveSurface(down.surface, { dx, dy, scale: 1, x: down.x, y: down.y });
-            } else if (down.scene) {
+            } else if (down.pointerDrag) {
                 dispatch(down.element, 'pointermove', local, 1);
                 dispatch(down.element, 'mousemove', local, 1);
             } else if (down.target.matches?.('input[type="range"]:enabled')) {

@@ -1978,7 +1978,7 @@ class GalleryVLMOverlay {
             if (this._panel.classList.contains('vlm-fullscreen')) return;
             if (e.button != null && e.button !== 0) return; // left / primary only
             e.preventDefault();
-            handle.setPointerCapture(e.pointerId);
+            if (e.isTrusted) handle.setPointerCapture(e.pointerId);
             startX = e.clientX;
             startW = width = this._iframeMode ? window.innerWidth : Math.min(this._dockWidth, window.innerWidth);
             dragging = true;
