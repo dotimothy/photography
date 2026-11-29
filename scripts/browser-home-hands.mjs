@@ -65,15 +65,31 @@ try {
     await page.waitForFunction(i => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex !== i, before);
     await page.getByRole('button', { name: 'Stop Camera', exact: true }).click();
     assert.equal(await page.evaluate(() => testStreams[0].getVideoTracks()[0].readyState), 'ended');
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => !!window.portfolioHandControls);
-    assert.equal(await page.evaluate(() => testStreams.length), 0);
-    await page.evaluate(() => { window.failGPUInit = true; window.portfolioHandControls.toggle(); });
+    // Older builds saved Stop Camera for the entire tab. A fresh home page should try again.
+    await page.evaluate(() => sessionStorage.setItem('portfolioHandControls', 'off'));
+    for (let i = 0; i < 2; i++) {
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.locator('.hand-preview[data-delegate="GPU"] canvas').waitFor({ state: 'visible', timeout: 12000 });
+        assert.equal(await page.evaluate(() => testStreams.length), 1);
+    }
+    await page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.equal(await page.evaluate(() => testStreams[0].getVideoTracks()[0].readyState), 'ended');
+    await page.evaluate(() => {
+        window.failGPUInit = true;
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
-    assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU', 'CPU']);
-    assert.equal(await page.evaluate(() => testStreams.length), 1);
+    assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU', 'GPU', 'CPU']);
+    assert.equal(await page.evaluate(() => testStreams.length), 2);
+    await page.getByRole('button', { name: 'Stop Camera', exact: true }).click();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    assert.equal(await page.evaluate(() => window.portfolioHandControls.active), false);
     console.log('GPU is tried first and CPU takes over after GPU startup or frame-processing failure.');
-    console.log('Homepage starts tracking, gestures select and open an album, one stream controls photos, and Stop Camera survives reload.');
+    console.log('Homepage starts tracking, gestures select and open an album, one stream controls photos, and tracking restarts on reload or after backgrounding.');
 } finally {
     await browser.close();
 }

@@ -72,15 +72,19 @@ function install() {
         sync();
         for (const button of buttons) button.addEventListener('click', () => host.toggle());
         window.parent.addEventListener('portfolio-hand-state', sync);
-        window.addEventListener('pagehide', () => window.parent.removeEventListener('portfolio-hand-state', sync), { once: true });
+        window.addEventListener('pagehide', () => window.parent.removeEventListener('portfolio-hand-state', sync));
+        window.addEventListener('pageshow', () => {
+            window.parent.addEventListener('portfolio-hand-state', sync);
+            sync();
+        });
         return;
     }
     const choiceKey = 'portfolioHandControls';
-    function remember(value) {
-        try { sessionStorage.setItem(choiceKey, value); } catch { /* Storage is optional. */ }
+    // The homepage starts fresh on each visit. Standalone albums inherit an active session.
+    let pendingStart = Boolean(homeButton) && !new URLSearchParams(location.search).has('settings');
+    if (!homeButton) {
+        try { pendingStart = sessionStorage.getItem(choiceKey) === 'on'; } catch { /* Storage is optional. */ }
     }
-    let preference;
-    try { preference = sessionStorage.getItem(choiceKey); } catch { /* Private browsing. */ }
     const cards = [...document.querySelectorAll('#collections .nav-card[data-gallery]')];
     let selected = 0;
     const exhibit = document.getElementById('exhibit-iframe');
@@ -100,7 +104,7 @@ function install() {
         window.dispatchEvent(new Event('portfolio-hand-state'));
     }
     function toggle() {
-        if (session) { remember('off'); stop(); }
+        if (session) stop();
         else start();
     }
     for (const button of buttons) button.addEventListener('click', toggle);
@@ -163,6 +167,7 @@ function install() {
     }
 
     async function start() {
+        pendingStart = false;
         const video = document.createElement('video');
         video.muted = true;
         video.playsInline = true;
@@ -208,7 +213,7 @@ function install() {
                 console.warn('GPU hand tracking could not start. Trying CPU.', error);
                 if (!await useDelegate('CPU')) return;
             }
-            remember('on');
+            try { sessionStorage.setItem(choiceKey, 'on'); } catch { /* Storage is optional. */ }
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
             hint.textContent = photoHint;
@@ -277,14 +282,19 @@ function install() {
             else stop('Could Not Start Hand Controls', error.message);
         }
     }
-    stopButton.addEventListener('click', () => { remember('off'); stop(); });
-    window.addEventListener('pagehide', () => stop());
-    const autoStart = homeButton ? preference !== 'off' && !new URLSearchParams(location.search).has('settings') : preference === 'on';
-    let pendingStart = autoStart;
-    function visibilityChanged() {
-        if (document.hidden) { stop(); return; }
-        if (pendingStart) { pendingStart = false; start(); }
+    stopButton.addEventListener('click', () => stop());
+
+    function suspend() {
+        if (!session) return;
+        pendingStart = true;
+        stop();
     }
+    function visibilityChanged() {
+        if (document.hidden) suspend();
+        else if (pendingStart && !session) start();
+    }
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', visibilityChanged);
     document.addEventListener('visibilitychange', visibilityChanged);
     visibilityChanged();
 }
