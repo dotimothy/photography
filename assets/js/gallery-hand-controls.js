@@ -13,8 +13,8 @@ function autoStartEnabled() {
 }
 
 const engineKey = 'portfolioHandEngine';
-const pointerHint = 'Point with your index finger. Pinch thumb and index to click or drag.';
-const oneHandHint = 'Hold thumb to middle finger. Spread your index finger to zoom in or curl it toward your thumb to zoom out. Move your hand to pan.';
+const pointerHint = 'Rest your wrist with your fingers pointing up. Steer with your index finger. Bring your thumb to it to click or drag.';
+const oneHandHint = 'Hold thumb to middle finger. Spread your index finger to zoom in or curl it toward your thumb to zoom out. Shift the pinched fingertips to pan.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
 function savedEngine() {

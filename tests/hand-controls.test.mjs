@@ -1,16 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { screenCoordinate } from '../assets/js/hand-pointer.js';
+import { handPoint } from '../assets/js/hand-pointer.js';
 
-test('the active camera region covers the screen and preserves drag overshoot', () => {
-    for (const travel of [0.52, 0.6]) {
-        const start = (1 - travel) / 2, end = 1 - start;
-        assert.equal(screenCoordinate(0.5, 900, travel), 450);
-        assert.ok(Math.abs(screenCoordinate(start, 900, travel)) < 1e-8);
-        assert.ok(Math.abs(screenCoordinate(end, 900, travel) - 900) < 1e-8);
-        assert.ok(screenCoordinate(start - 0.05, 900, travel) < 0);
-        assert.ok(screenCoordinate(end + 0.05, 900, travel) > 900);
+test('fingers reach past all four screen edges with a stationary wrist', () => {
+    const hand = Array.from({ length: 21 }, () => ({ x: 0.50, y: 0.60 }));
+    hand[17].x = 0.60;
+    for (const aspect of [1, 4 / 3, 16 / 9]) {
+        hand[8] = { x: 0.55, y: 0.60 - 0.095 * aspect };
+        const topLeft = handPoint(hand, aspect, 900, 600);
+        hand[8] = { x: 0.45, y: 0.60 - 0.015 * aspect };
+        const bottomRight = handPoint(hand, aspect, 900, 600);
+        assert.ok(topLeft.x < 0 && topLeft.y < 0);
+        assert.ok(bottomRight.x > 900 && bottomRight.y > 600);
     }
+});
+
+test('wrist drift and distance from the webcam leave one-hand aim, pan and zoom steady', () => {
+    const hand = Array.from({ length: 21 }, () => ({ x: 0.40, y: 0.50 }));
+    hand[17].x = 0.50;
+    hand[8] = { x: 0.38, y: 0.42 };
+    hand[4] = { x: 0.43, y: 0.46 };
+    hand[12] = { x: 0.44, y: 0.46 };
+    const before = handPoint(hand, 4 / 3, 900, 600);
+    const moved = hand.map(({ x, y }) => ({ x: x * 1.2 + 0.12, y: y * 1.2 - 0.18 }));
+    const after = handPoint(moved, 4 / 3, 900, 600);
+    for (const key of ['x', 'y', 'gripX', 'gripY', 'gap', 'middleGap']) {
+        assert.ok(Math.abs(after[key] - before[key]) < 1e-8, key);
+    }
+    assert.notEqual(after.cameraX, before.cameraX);
 });
 
 test('camera enumerates native sizes sharing a width and maximizes fps at the selected size', async () => {

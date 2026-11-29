@@ -1,22 +1,24 @@
 import { handKeyboard } from './hand-keyboard.js';
 import { navigationSurface, moveSurface } from './hand-navigation.js';
 
-// Keep overshoot for captured drags. Only the visible cursor stops at the edge.
-export function screenCoordinate(value, size, travel = 0.6) {
-    return (0.5 + (value - 0.5) / travel) * size;
-}
-
 function edge(value, size) {
     return Math.max(0, Math.min(size - 1, value));
 }
 
-function handPoint(points, aspect) {
+export function handPoint(points, aspect, width, height) {
     const distance = (a, b) => Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y);
     const palm = Math.max(distance(5, 17), distance(0, 9) * 0.8);
     if (palm < 0.035) return null;
-    return { x: screenCoordinate(1 - points[8].x, innerWidth, 0.52), y: screenCoordinate(points[8].y, innerHeight),
-        gripX: screenCoordinate(1 - (points[4].x + points[12].x) / 2, innerWidth, 0.52),
-        gripY: screenCoordinate((points[4].y + points[12].y) / 2, innerHeight),
+    // Measure finger travel from the index knuckle in palm widths. Keeping these
+    // coordinates unclamped also lets a captured gesture continue at the screen edge.
+    const knuckle = points[5], tip = points[8];
+    const fingerX = x => (0.5 + (knuckle.x - x) * aspect / (0.95 * palm)) * width;
+    const fingerY = y => (0.5 + ((y - knuckle.y) / palm + 0.55) / 0.7) * height;
+    return { x: fingerX(tip.x), y: fingerY(tip.y),
+        gripX: fingerX((points[4].x + points[12].x) / 2),
+        gripY: fingerY((points[4].y + points[12].y) / 2),
+        // Two-hand gestures use the physical distance between the hands.
+        cameraX: (0.76 - tip.x) * width / 0.52, cameraY: (tip.y - 0.2) * height / 0.6,
         gap: distance(4, 8) / palm, middleGap: distance(4, 12) / palm,
         wrist: points[0] };
 }
@@ -201,8 +203,8 @@ export function createHandPointer() {
     }
 
     function updatePair(a, b) {
-        const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
-        const span = Math.hypot(a.x - b.x, a.y - b.y);
+        const x = (a.cameraX + b.cameraX) / 2, y = (a.cameraY + b.cameraY) / 2;
+        const span = Math.hypot(a.cameraX - b.cameraX, a.cameraY - b.cameraY);
         if (!pair) {
             if (!armed || a.gap >= pinchClosed || b.gap >= pinchClosed || span < 36) return false;
             const hit = hitAt(x, y);
@@ -231,7 +233,7 @@ export function createHandPointer() {
     }
 
     function update(hands, aspect) {
-        const points = hands.map(hand => handPoint(hand, aspect)).filter(Boolean);
+        const points = hands.map(hand => handPoint(hand, aspect, innerWidth, innerHeight)).filter(Boolean);
         if (!points.length) { reset(true); return; }
         if (!grip && points.length === 2 && updatePair(points[0], points[1])) return;
         if (pair) reset();
@@ -250,7 +252,12 @@ export function createHandPointer() {
             else transform(grip, gripX + grip.offsetX, gripY + grip.offsetY, span, 0.045);
             return;
         }
-        position = position ? { x: position.x + (x - position.x) * 0.7, y: position.y + (y - position.y) * 0.7 } : { x, y };
+        if (!position) position = { x, y };
+        const dx = x - position.x, dy = y - position.y;
+        // Smooth small fingertip tremors more than deliberate travel between controls.
+        const gain = Math.hypot(dx, dy) < 14 ? 0.3 : 0.7;
+        position.x += dx * gain;
+        position.y += dy * gain;
         let hit = hitAt(position.x, position.y);
         if (!hit.element || (press && !press.element.isConnected)) { reset(); return; }
         showCursor(position.x, position.y);

@@ -32,7 +32,7 @@ try {
                     window.testHandLimit = numHands;
                     window.testDelegates.push(delegate);
                     if (delegate === 'GPU' && window.failGPUInit) throw Error('GPU unavailable');
-                    return { close() {}, setOptions(options) { window.testHandLimit = options.numHands; }, detectForVideo() {
+                    return { close() {}, setOptions(options) { window.testHandLimit = options.numHands; }, detectForVideo(video) {
                         if (delegate === 'GPU' && window.failGPUFrame) throw Error('GPU context lost');
                         const input = window.testHand;
                         window.detectedTestHand = input;
@@ -41,10 +41,15 @@ try {
                             const points = Array.from({ length: 21 }, () => ({ x: hand.x, y: 0.5 }));
                             points[5].x += 0.05; points[17].x -= 0.05;
                             points[8].x += hand.pinch ? 0.01 : 0.08;
-                            if (hand.tip) {
-                                points[8] = { ...hand.tip };
-                                points[4] = { x: hand.tip.x + (hand.pinch ? 0.01 : 0.08), y: hand.tip.y };
-                                points[12] = { x: points[4].x + (hand.middle ? 0.01 : 0.09), y: hand.tip.y };
+                            // The wrist stays still as the index finger sweeps its working area.
+                            const tip = hand.cursor ? {
+                                x: points[5].x + (0.5 - hand.cursor.x / innerWidth) * 0.095,
+                                y: points[5].y + ((hand.cursor.y / innerHeight - 0.5) * 0.7 - 0.55) * 0.1 * video.videoWidth / video.videoHeight
+                            } : hand.tip;
+                            if (tip) {
+                                points[8] = { ...tip };
+                                points[4] = { x: tip.x + (hand.pinch ? 0.01 : 0.08), y: tip.y };
+                                points[12] = { x: points[4].x + (hand.middle ? 0.01 : 0.09), y: tip.y };
                                 if (hand.spread !== undefined) points[8].x = points[4].x - hand.spread;
                             }
                             return points;
@@ -62,7 +67,7 @@ try {
     assert.ok(box.x < 25 && box.y + box.height > 770);
     async function point(x, y, pinch, middle = false, spread) {
         await page.evaluate(({x,y,pinch,middle,spread}) => {
-            window.testHand = { x: 0.5, tip: { x: 0.76 - x * 0.52 / innerWidth, y: 0.2 + y * 0.6 / innerHeight }, pinch, middle, spread };
+            window.testHand = { x: 0.5, cursor: { x, y }, pinch, middle, spread };
         }, {x,y,pinch,middle,spread});
         await page.waitForFunction(({ x, y, pinch }) => {
             const cursor = document.querySelector('.hand-cursor');
