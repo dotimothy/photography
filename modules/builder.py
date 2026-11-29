@@ -46,6 +46,7 @@ def add_gallery_return_navigation(content):
     """
     assets = '../../assets/'
     for path, tag in [
+        ('js/gallery-hand-controls.js', '<script src="{}" type="module"></script>'),
         ('js/gallery-inspector.js', '<script src="{}" type="module"></script>'),
         ('js/gallery-return.js', '<script src="{}" defer></script>'),
         ('js/gallery-layout.js', '<script src="{}" defer></script>'),

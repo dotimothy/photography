@@ -2,6 +2,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test vlm/GalleryVLMOverlay.test.mjs vlm/ImageCrop.test.mjs vlm/ImageSearch.test.mjs vlm/VLMManager.test.mjs"
+    "test": "node --test tests/hand-controls.test.mjs vlm/GalleryVLMOverlay.test.mjs vlm/ImageCrop.test.mjs vlm/ImageSearch.test.mjs vlm/VLMManager.test.mjs"
   }
 }
