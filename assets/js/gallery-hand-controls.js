@@ -106,7 +106,7 @@ function install() {
     for (const button of buttons) button.addEventListener('click', toggle);
     if (homeButton) window.portfolioHandControls = { get active() { return Boolean(session); }, toggle };
 
-    function stop(message = '') {
+    function stop(message = '', detail = '') {
         const current = session;
         session = null;
         if (current) {
@@ -118,7 +118,8 @@ function install() {
         publish();
         cards[selected]?.classList.remove('hand-selected');
         canvas.hidden = true;
-        panel.querySelector('small').hidden = true;
+        hint.hidden = !detail;
+        hint.textContent = detail;
         status.textContent = message;
         stopButton.textContent = message ? 'Dismiss' : 'Stop Camera';
         panel.hidden = !message;
@@ -165,7 +166,7 @@ function install() {
         canvas.hidden = true;
         stopButton.textContent = 'Stop Camera';
         panel.querySelector('small').hidden = true;
-        status.textContent = 'Waiting for camera permission…';
+        status.textContent = 'Waiting For Camera Permission…';
         try {
             if (!navigator.mediaDevices?.getUserMedia) throw Error('Camera access requires HTTPS or localhost and a supported browser.');
             const stream = await navigator.mediaDevices.getUserMedia({
@@ -174,12 +175,12 @@ function install() {
             if (session !== active) { stream.getTracks().forEach(track => track.stop()); return; }
             active.stream = stream;
             stream.getVideoTracks()[0].addEventListener('ended', () => {
-                if (session === active) stop('Camera disconnected.');
+                if (session === active) stop('Camera Disconnected');
             });
             video.srcObject = stream;
             await video.play();
             if (session !== active) return;
-            status.textContent = 'Loading hand tracking…';
+            status.textContent = 'Loading Hand Tracking…';
             const { FilesetResolver, HandLandmarker } = await import(visionURL + '/vision_bundle.mjs');
             if (session !== active) return;
             const fileset = await FilesetResolver.forVisionTasks(visionURL + '/wasm');
@@ -192,7 +193,8 @@ function install() {
             remember('on');
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
-            panel.querySelector('small').hidden = false;
+            hint.textContent = photoHint;
+            hint.hidden = false;
             const readGesture = makeGestureReader();
             let lastFrame = -1, lastDetection = -Infinity;
             const update = now => {
@@ -220,7 +222,7 @@ function install() {
                                 ctx.fill();
                             }
                         }
-                        const text = points ? 'Hand detected' : 'Show your hand';
+                        const text = points ? 'Hand Detected' : 'Show Your Hand';
                         if (status.textContent !== text) status.textContent = text;
                         const target = surface();
                         const blockers = 'dialog[open], #settings-overlay.visible, #settingsModal.visible, #licenseOverlay:not(.hidden), .vlm-panel.vlm-open, #controls-container.expanded, #viewer-controls-container.expanded';
@@ -230,14 +232,16 @@ function install() {
                             ? `${cards[selected].querySelector('h3').textContent} · Swipe to choose an album. Hold a pinch to open it.`
                             : photoHint;
                         if (hint.textContent !== instruction) hint.textContent = instruction;
-                    } catch { stop('Hand tracking stopped. Enable Hand Controls to retry.'); return; }
+                    } catch { stop('Hand Tracking Stopped', 'Enable Hand Controls to retry.'); return; }
                 }
                 active.frame = requestAnimationFrame(update);
             };
             active.frame = requestAnimationFrame(update);
         } catch (error) {
-            if (session === active) stop(error.name === 'NotAllowedError' ? 'Camera access was declined.' :
-                error.name === 'NotFoundError' ? 'No webcam found.' : 'Could not start hand controls. ' + error.message);
+            if (session !== active) return;
+            if (error.name === 'NotAllowedError') stop('Camera Access Declined');
+            else if (error.name === 'NotFoundError') stop('No Webcam Found');
+            else stop('Could Not Start Hand Controls', error.message);
         }
     }
     stopButton.addEventListener('click', () => { remember('off'); stop(); });
