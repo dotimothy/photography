@@ -5,50 +5,6 @@ import { openHandCamera, bindCameraSettings } from './hand-camera.js';
 const visionURL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32';
 const modelURL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-export function makeGestureReader() {
-    let samples = [], pinchSince = null, pinched = false, cooldownUntil = 0;
-    return (points, now) => {
-        if (!points) {
-            samples = [];
-            pinchSince = null;
-            pinched = false;
-            return;
-        }
-        const distance = (a, b) => Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
-        const palm = distance(5, 17);
-        if (palm < 0.035) {
-            samples = [];
-            pinchSince = null;
-            return;
-        }
-        const gap = distance(4, 8) / palm;
-        if (gap < 0.27 || (pinched && gap < 0.43)) {
-            samples = [];
-            pinchSince ??= now;
-            if (!pinched && now >= cooldownUntil && now - pinchSince >= 380) {
-                pinched = true;
-                cooldownUntil = now + 650;
-                return 'toggle';
-            }
-            return;
-        }
-        pinched = false;
-        pinchSince = null;
-        if (now < cooldownUntil) return;
-        const center = { x: (points[5].x + points[17].x) / 2, y: (points[5].y + points[17].y) / 2, now };
-        samples = samples.filter(sample => now - sample.now <= 460);
-        samples.push(center);
-        const dx = center.x - samples[0].x;
-        const dy = center.y - samples[0].y;
-        if (samples.length >= 3 && Math.abs(dx) >= 0.18 && Math.abs(dx) > Math.abs(dy) * 1.8) {
-            samples = [];
-            cooldownUntil = now + 750;
-            // The preview is mirrored, so increasing camera x is a swipe to the visitor's left.
-            return dx > 0 ? 'next' : 'previous';
-        }
-    };
-}
-
 const autoStartKey = 'portfolioHandTrackingAutoStart';
 
 function autoStartEnabled() {
@@ -56,26 +12,16 @@ function autoStartEnabled() {
     catch { return true; }
 }
 
-const modeKey = 'portfolioHandGestureMode';
 const engineKey = 'portfolioHandEngine';
-const pointerHint = 'Point to aim. Pinch and release to click. Pinch and drag to scroll or rotate.';
-const shortcutHint = 'Swipe to browse. Hold a pinch to open or close.';
+const pointerHint = 'Point with your index finger. Pinch to click, or hold and drag to scroll, rotate, or move a photo. Pinch with both hands to pan and zoom.';
+const zoomHint = 'With one hand, pinch thumb to middle finger and move up or down to zoom.';
 
-const gestureModes = {
-    page: { label: 'Page Controls', hint: pointerHint },
-    pan: { label: 'One-Hand Pan', hint: 'Pinch and drag to pan a scene, gallery or open photo. Release to let go.' },
-    zoom: { label: 'One-Hand Zoom', hint: 'Pinch and move up to zoom in, or down to zoom out. Release to let go.' },
-    two: { label: 'Two-Hand Zoom & Pan', hint: 'Point and click with one hand. Show both hands, then pinch with each. Spread or bring them together to zoom. Move them together to pan.' },
-    shortcuts: { label: 'Album Shortcuts', hint: shortcutHint },
-};
-const modeValues = Object.keys(gestureModes);
-
-function preference(key, choices) {
+function savedEngine() {
     try {
-        const saved = localStorage.getItem(key);
-        if (choices.includes(saved)) return saved;
+        const value = localStorage.getItem(engineKey);
+        if (['GPU', 'CPU'].includes(value)) return value;
     } catch { /* Storage is optional. */ }
-    return choices[0];
+    return 'auto';
 }
 
 function gallerySettingsPane() {
@@ -119,15 +65,12 @@ function bindTrackingSettings(owner) {
         <p class="rendering-note" data-hand-metrics></p>
         <label class="setting-row"><span class="setting-label">Tracking Engine</span>
             <select class="setting-select" id="hand-tracking-engine"><option value="auto">Auto (GPU First)</option><option>GPU</option><option>CPU</option></select></label>
-        <label class="setting-row"><span class="setting-label">Gesture Mode</span>
-            <select class="setting-select" id="hand-tracking-mode">${Object.entries(gestureModes).map(([value, option]) => `<option value="${value}">${option.label}</option>`).join('')}</select></label>
-        <p class="rendering-note" data-gesture-hint></p>
+        <p class="rendering-note">${pointerHint} ${zoomHint}</p>
         <label class="setting-row"><span class="setting-label">Start On Homepage Load</span><input type="checkbox" id="hand-tracking-autostart"></label>`;
     const active = pane.querySelector('#hand-tracking-active');
     const autoStart = pane.querySelector('#hand-tracking-autostart');
     const output = pane.querySelector('#hand-tracking-status');
     const syncCamera = bindCameraSettings(pane, owner);
-    const mode = pane.querySelector('#hand-tracking-mode');
     const engine = pane.querySelector('#hand-tracking-engine');
     const sync = () => {
         const tracker = owner.portfolioHandControls;
@@ -137,12 +80,9 @@ function bindTrackingSettings(owner) {
         if (output.textContent !== status) output.textContent = status;
         pane.querySelector('[data-hand-metrics]').textContent = tracker?.metrics.split(' · ')[0] || '';
         syncCamera();
-        mode.value = tracker?.mode || 'page';
         engine.value = tracker?.engine || 'auto';
-        pane.querySelector('[data-gesture-hint]').textContent = gestureModes[mode.value].hint;
     };
-    mode.onchange = () => owner.portfolioHandControls?.configure(modeKey, mode.value);
-    engine.onchange = () => owner.portfolioHandControls?.configure(engineKey, engine.value);
+    engine.onchange = () => owner.portfolioHandControls?.setEngine(engine.value);
     active.addEventListener('change', () => owner.portfolioHandControls?.toggle());
     autoStart.checked = autoStartEnabled();
     autoStart.addEventListener('change', () => {
@@ -206,31 +146,19 @@ function install() {
     if (!homeButton) {
         try { pendingStart = sessionStorage.getItem(choiceKey) === 'on'; } catch { /* Storage is optional. */ }
     }
-    const cards = [...document.querySelectorAll('#collections .nav-card[data-gallery]')];
-    let selected = 0;
-    const exhibit = document.getElementById('exhibit-iframe');
     const pointer = createHandPointer();
-    let mode = preference(modeKey, modeValues);
-    let engine = preference(engineKey, ['auto', 'GPU', 'CPU']);
-    function configure(key, value) {
-        if (key === modeKey && modeValues.includes(value)) {
-            mode = value;
-            pointer.reset();
-            cards[selected]?.classList.remove('hand-selected');
-        } else if (key === engineKey && ['auto', 'GPU', 'CPU'].includes(value)) {
-            engine = value;
-        } else return;
-        try { localStorage.setItem(key, value); } catch { /* Storage is optional. */ }
+    let engine = savedEngine();
+    function setEngine(value) {
+        if (!['auto', 'GPU', 'CPU'].includes(value)) return;
+        engine = value;
+        try { localStorage.setItem(engineKey, value); } catch { /* Storage is optional. */ }
         publish();
     }
     window.addEventListener('storage', event => {
-        if (!event.key || event.key === modeKey) {
-            mode = preference(modeKey, modeValues);
-            pointer.reset();
-            cards[selected]?.classList.remove('hand-selected');
+        if (!event.key || event.key === engineKey) {
+            engine = savedEngine();
+            publish();
         }
-        if (!event.key || event.key === engineKey) engine = preference(engineKey, ['auto', 'GPU', 'CPU']);
-        publish();
     });
     const launcher = homeButton || document.createElement('button');
     launcher.type = 'button';
@@ -240,6 +168,10 @@ function install() {
     launcher.setAttribute('aria-expanded', 'false');
     launcher.title = 'Hand Controls';
     launcher.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-12.6 4.2L3.8 14a1.6 1.6 0 0 1 2.4-2Z"/></svg>';
+    const badge = document.createElement('span');
+    badge.className = 'hand-tracking-badge';
+    badge.setAttribute('aria-hidden', 'true');
+    launcher.append(badge);
     if (!homeButton) document.body.append(launcher);
     launcher.hidden = false;
     const panel = document.createElement('section');
@@ -264,8 +196,13 @@ function install() {
     let session = null;
     function publish() {
         showActive(Boolean(session));
-        launcher.classList.toggle('tracking', Boolean(session));
-        launcher.title = status.textContent ? 'Hand Controls · ' + status.textContent : 'Hand Controls';
+        const tracking = session?.running && !session.camera?.scanning ? 'active' : session ? 'starting' : 'off';
+        launcher.dataset.tracking = tracking;
+        badge.hidden = tracking === 'off';
+        badge.textContent = tracking === 'active' ? 'ON' : '…';
+        const label = { active: 'Hand Tracking Active', starting: 'Hand Tracking Starting', off: 'Hand Tracking Off' }[tracking];
+        launcher.setAttribute('aria-description', label);
+        launcher.title = label + (status.textContent ? ' · ' + status.textContent : '');
         window.dispatchEvent(new Event('portfolio-hand-state'));
     }
     function toggle() {
@@ -283,10 +220,10 @@ function install() {
         discoverCamera() { return session?.camera?.discover(publish); },
         setCamera(size, fps) { return session?.camera?.choose(size, fps, publish); },
         get metrics() { return session?.metrics || ''; },
-        get mode() { return mode; },
         get engine() { return engine; },
-        configure, toggle,
+        setEngine, toggle,
     };
+    publish();
     bindTrackingSettings(window);
     function setStatus(text) {
         if (status.textContent === text) return;
@@ -312,7 +249,6 @@ function install() {
             closeDetector(current.detector);
         }
         delete panel.dataset.delegate;
-        cards[selected]?.classList.remove('hand-selected');
         canvas.hidden = true;
         metrics.textContent = '';
         hint.hidden = !detail;
@@ -321,37 +257,6 @@ function install() {
         publish();
         stopButton.textContent = message ? 'Dismiss' : 'Stop Camera';
         if (!message) expand(false);
-    }
-
-    function surface() {
-        if (!exhibit?.parentElement.classList.contains('active')) return document;
-        try { return exhibit.contentDocument; } catch { return null; }
-    }
-
-    function navigate(action, target) {
-        if (!action || !target) return;
-        if (homeButton && target === document) {
-            if (!cards.length) return;
-            if (action === 'toggle') {
-                document.getElementById('btn-skip-intro')?.click();
-                if (!document.getElementById('welcome-screen').classList.contains('hidden')) window.startExperience();
-                // Keep the camera and its permission in this document on phones as well.
-                window.handleNav(cards[selected].getAttribute('href'), true, true);
-            } else {
-                cards[selected].classList.remove('hand-selected');
-                selected = (selected + (action === 'next' ? 1 : -1) + cards.length) % cards.length;
-                const card = cards[selected];
-                card.classList.add('hand-selected');
-                if (card.getClientRects().length) card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            }
-            return;
-        }
-        const app = target.defaultView?.galleryApp;
-        if (!app?.images?.length) return;
-        if (action === 'next') app.next();
-        else if (action === 'previous') app.prev();
-        else if (app.viewState.getState() === 'explore') app.selectImage(app.currentIndex, true);
-        else app.closeFullscreen();
     }
 
     async function start() {
@@ -386,11 +291,11 @@ function install() {
             if (session !== active) return;
             const fileset = await FilesetResolver.forVisionTasks(visionURL + '/wasm');
             if (session !== active) return;
-            let configuredHands = mode === 'two' ? 2 : 1;
             async function useDelegate(delegate) {
+                active.running = false;
                 setStatus(`Loading ${delegate} Hand Tracking…`);
                 const detector = await HandLandmarker.createFromOptions(fileset, {
-                    baseOptions: { modelAssetPath: modelURL, delegate }, runningMode: 'VIDEO', numHands: configuredHands
+                    baseOptions: { modelAssetPath: modelURL, delegate }, runningMode: 'VIDEO', numHands: 2
                 });
                 if (session !== active) { closeDetector(detector); return false; }
                 active.detector = detector;
@@ -416,9 +321,8 @@ function install() {
             try { sessionStorage.setItem(choiceKey, 'on'); } catch { /* Storage is optional. */ }
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
-            hint.textContent = gestureModes[mode].hint;
+            hint.textContent = pointerHint;
             hint.hidden = false;
-            const readGesture = makeGestureReader();
             let lastFrame = -1, frameCount = 0, intervalStart = performance.now();
             function measure(now) {
                 frameCount++;
@@ -442,7 +346,6 @@ function install() {
                 if (session !== active) return;
                 if (active.camera.scanning) {
                     pointer.reset();
-                    readGesture(null, now);
                     frameCount = 0;
                     intervalStart = now;
                     schedule();
@@ -454,12 +357,6 @@ function install() {
                         if (configuredEngine !== engine && !await selectEngine()) return;
                         let hands;
                         try {
-                            const requestedHands = mode === 'two' ? 2 : 1;
-                            if (requestedHands !== configuredHands) {
-                                configuredHands = requestedHands;
-                                await active.detector.setOptions({ numHands: configuredHands });
-                                if (session !== active) return;
-                            }
                             hands = active.detector.detectForVideo(video, now).landmarks;
                         } catch (error) {
                             if (session !== active) return;
@@ -468,7 +365,6 @@ function install() {
                             closeDetector(active.detector);
                             active.detector = null;
                             delete panel.dataset.delegate;
-                            readGesture(null, now);
                             pointer.reset();
                             if (await useDelegate('CPU')) schedule();
                             return;
@@ -496,24 +392,9 @@ function install() {
                                 }
                             }
                         }
-                        const points = hands[0];
-                        const text = hands.length > 1 ? 'Two Hands Detected' : points ? 'Hand Detected' : 'Show Your Hand';
-                        setStatus(text);
-                        if (mode !== 'shortcuts') {
-                            readGesture(null, now);
-                            pointer.update(hands, mode);
-                            if (hint.textContent !== gestureModes[mode].hint) hint.textContent = gestureModes[mode].hint;
-                            schedule();
-                            return;
-                        }
-                        const target = surface();
-                        const blockers = 'dialog[open], #settings-overlay.visible, #settingsModal.visible, #licenseOverlay:not(.hidden), .vlm-panel.vlm-open, #controls-container.expanded, #viewer-controls-container.expanded';
-                        const blocked = !target || document.querySelector(blockers) || (target !== document && target.querySelector(blockers));
-                        navigate(readGesture(blocked ? null : points, now), target);
-                        const instruction = homeButton && target === document && cards.length
-                            ? `${cards[selected].querySelector('h3').textContent} · Swipe to choose an album. Hold a pinch to open it.`
-                            : shortcutHint;
-                        if (hint.textContent !== instruction) hint.textContent = instruction;
+                        active.running = true;
+                        setStatus(hands.length > 1 ? 'Two Hands Detected' : hands.length ? 'Hand Detected' : 'Show Your Hand');
+                        pointer.update(hands, video.videoWidth / video.videoHeight || 1);
                     } catch {
                         if (session === active) stop('Hand Tracking Stopped', 'Enable Hand Controls to retry.');
                         return;

@@ -58,7 +58,7 @@
 }
 #portfolio-return[hidden] { display: none; }
 #portfolio-return svg { flex: 0 0 20px; width: 20px; height: 20px; }
-#portfolio-return:hover { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); color: var(--pc-text); opacity: 1; }
+#portfolio-return:is(:hover, [data-hand-hover]) { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); color: var(--pc-text); opacity: 1; }
 #portfolio-return:active { border-color: var(--pc-accent); color: var(--pc-accent); }
 #portfolio-return:focus-visible { outline: 2px solid var(--pc-accent); outline-offset: 3px; border-radius: 999px; }
 /* The label stays in the accessibility tree while the control is compact. */

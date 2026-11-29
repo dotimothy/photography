@@ -11,6 +11,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await page.addInitScript(() => {
         const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        localStorage.setItem('portfolioHandGestureMode', 'shortcuts'); // Older sessions use the unified controls too.
         window.testStreams = [];
         window.testDelegates = [];
         navigator.mediaDevices.getUserMedia = async constraints => {
@@ -36,13 +37,13 @@ try {
                         const input = window.testHand;
                         const hands = !input ? [] : Array.isArray(input) ? input : [input];
                         const landmarks = hands.slice(0, window.testHandLimit).map(hand => {
-                            if (hand.swipe) hand.x = Math.min(0.85, hand.x + 0.085);
                             const points = Array.from({ length: 21 }, () => ({ x: hand.x, y: 0.5 }));
                             points[5].x += 0.05; points[17].x -= 0.05;
                             points[8].x += hand.pinch ? 0.01 : 0.08;
                             if (hand.tip) {
                                 points[8] = hand.tip;
                                 points[4] = { x: hand.tip.x + (hand.pinch ? 0.01 : 0.08), y: hand.tip.y };
+                                points[12] = { x: points[4].x + (hand.middle ? 0.01 : 0.09), y: hand.tip.y };
                             }
                             return points;
                         });
@@ -51,34 +52,57 @@ try {
                 }
             };`,
     }));
-    await page.goto(base + '/index.html?mode=3d', { waitUntil: 'domcontentloaded' });
+    await page.goto(base + '/index.html?mode=2d', { waitUntil: 'domcontentloaded' });
     const launcher = page.locator('#btn-hand-controls');
     await page.waitForFunction(() => window.portfolioHandControls?.metrics.includes(' FPS'));
     assert.equal(await launcher.getAttribute('aria-expanded'), 'false');
     const box = await launcher.boundingBox();
     assert.ok(box.x < 25 && box.y + box.height > 770);
-    async function point(x, y, pinch) {
-        await page.evaluate(({x,y,pinch}) => {
-            window.testHand = { x: 0.5, tip: { x: 0.9 - x * 0.8 / innerWidth, y: 0.1 + y * 0.8 / innerHeight }, pinch };
-        }, {x,y,pinch});
+    async function point(x, y, pinch, middle = false) {
+        await page.evaluate(({x,y,pinch,middle}) => {
+            window.testHand = { x: 0.5, tip: { x: 0.8 - x * 0.6 / innerWidth, y: 0.2 + y * 0.6 / innerHeight }, pinch, middle };
+        }, {x,y,pinch,middle});
         await page.waitForFunction(({ x, y, pinch }) => {
             const cursor = document.querySelector('.hand-cursor');
             return cursor?.classList.contains('pinched') === pinch &&
-                Math.hypot(parseFloat(cursor.style.left) - x, parseFloat(cursor.style.top) - y) < 3;
-        }, { x, y, pinch });
+                Math.hypot(parseFloat(cursor.style.left) - Math.max(0, Math.min(innerWidth - 1, x)), parseFloat(cursor.style.top) - Math.max(0, Math.min(innerHeight - 1, y))) < 3;
+        }, { x, y, pinch: pinch || middle });
+    }
+    async function pinchControl(locator) {
+        await locator.scrollIntoViewIfNeeded();
+        const rect = await locator.boundingBox();
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        await point(x, y, false);
+        await point(x, y, true);
+        await point(x, y, false);
     }
     const lx = box.x + box.width / 2, ly = box.y + box.height / 2;
-    await point(lx, ly, false);
-    await point(lx, ly, true);
-    await point(lx, ly, false);
+    assert.equal(await launcher.getAttribute('data-tracking'), 'active');
+    assert.equal(await launcher.locator('.hand-tracking-badge').innerText(), 'ON');
+    await point(lx + 18, ly, false);
+    assert.equal(await launcher.evaluate(el => el.hasAttribute('data-hand-hover')), true);
+    assert.match(await page.locator('.hand-tooltip').innerText(), /Active/);
+    await page.evaluate(() => {
+        window.launcherClicks = 0;
+        document.querySelector('#btn-hand-controls').addEventListener('click', () => launcherClicks++);
+    });
+    await point(lx + 18, ly, true);
+    await page.evaluate(() => { window.testHand = null; });
+    await page.waitForFunction(() => !document.querySelector('[data-hand-hover]') && !document.querySelector('.hand-cursor'));
+    await point(lx + 18, ly, false);
+    assert.equal(await page.evaluate(() => launcherClicks), 0);
+    // Closing the pinch nudges the fingertip off the button. Keep the hovered target.
+    await point(lx + 28, ly, true);
+    await point(lx + 30, ly, false);
     await page.waitForFunction(() => document.getElementById('btn-hand-controls').getAttribute('aria-expanded') === 'true');
+    assert.equal(await page.evaluate(() => launcherClicks), 1);
     await page.evaluate(() => { window.testHand = null; });
     await page.locator('.hand-preview canvas').waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => testStreams.length), 1);
     assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU']);
-    await page.locator('#btn-controls-toggle').click();
-    await page.locator('#btn-open-settings').click();
-    await page.getByRole('button', { name: 'Controls', exact: true }).click();
+    await pinchControl(page.locator('#btn-controls-toggle'));
+    await pinchControl(page.locator('#btn-open-settings'));
+    await pinchControl(page.getByRole('button', { name: 'Controls', exact: true }));
     const engine = page.getByLabel('Tracking Engine');
     await engine.selectOption('CPU');
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
@@ -97,30 +121,39 @@ try {
     await page.waitForFunction(() => window.portfolioHandControls.metrics.includes('640 × 480 at 10 FPS'));
     await page.getByLabel('Resolution', {exact:true}).selectOption('auto');
     assert.match(await page.locator('.hand-camera-current output').textContent(), /640 × 480 · 10 FPS/);
-    await frameRate.selectOption('custom');
-    await page.getByLabel('Custom FPS').fill('12.5');
+    await pinchControl(frameRate);
+    await pinchControl(page.locator('.hand-choices button').filter({hasText: 'Custom'}));
+    await pinchControl(page.getByLabel('Custom FPS'));
+    for (const key of ['Clear', '1', '2', '.', '5', 'Done']) {
+        await pinchControl(page.locator('.hand-keyboard').getByRole('button', { name: key, exact: true }));
+    }
     await page.getByRole('button', {name:'Apply Webcam Settings'}).click();
     await page.waitForFunction(() => window.portfolioHandControls.camera.rate === '12.5');
     assert.match(await page.locator('.hand-camera-current output').textContent(), /12.5 FPS/);
     await frameRate.selectOption('auto');
     await page.getByRole('button', {name:'Apply Webcam Settings'}).click();
-    await page.getByLabel('Gesture Mode').selectOption('shortcuts');
+    assert.equal(await page.getByLabel('Gesture Mode').count(), 0);
     await page.locator('#btn-close-settings').click();
     await page.evaluate(() => { window.failGPUFrame = true; });
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
     assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU', 'CPU', 'GPU', 'GPU', 'CPU']);
-    await page.evaluate(() => { window.testHand = { x: 0.2, swipe: true }; });
-    await page.waitForFunction(() => document.querySelector('.hand-selected')?.dataset.gallery === 'food');
-    await page.evaluate(() => { window.testHand = { x: 0.5, pinch: true }; });
+    await pinchControl(page.locator('#collections .nav-card[data-gallery="food"]'));
     await page.waitForFunction(() => document.querySelector('#iframe-container.active #exhibit-iframe')?.contentWindow?.galleryApp?.images?.length);
     await page.evaluate(() => { window.testHand = null; });
     const album = page.frameLocator('#exhibit-iframe');
     const controls = album.getByRole('button', { name: 'Hand Controls', exact: true, includeHidden: true }).first();
     assert.equal(await controls.getAttribute('aria-pressed'), 'true');
     assert.equal(await album.locator('.hand-preview').count(), 0);
-    await page.waitForTimeout(900);
+    await pinchControl(album.locator('#gallery-2d .thumb').first());
+    const firstPhoto = album.locator('#full-image-container .input-overlay');
+    await firstPhoto.waitFor();
+    const viewer = await firstPhoto.boundingBox();
+    const cx = viewer.x + viewer.width / 2, cy = viewer.y + viewer.height / 2;
     const before = await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
-    await page.evaluate(() => { window.testHand = { x: 0.2, swipe: true }; });
+    await point(cx + 35, cy, false);
+    await point(cx + 35, cy, true);
+    await point(cx - 45, cy, true);
+    await point(cx - 45, cy, false);
     await page.waitForFunction(i => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex !== i, before);
     await page.getByRole('button', { name: 'Stop Camera', exact: true }).click();
     assert.equal(await page.evaluate(() => testStreams[0].getVideoTracks()[0].readyState), 'ended');
@@ -167,7 +200,7 @@ try {
     await page.locator('#btn-open-settings').click();
     await page.getByRole('button', { name: 'Controls', exact: true }).click();
     assert.equal(await autoStart.isChecked(), false);
-    await page.getByLabel('Gesture Mode').selectOption('page');
+    assert.equal(await launcher.getAttribute('data-tracking'), 'off');
     await autoStart.check();
     await page.setViewportSize({ width: 390, height: 640 });
     await page.goto(base + '/index.html?mode=2d', { waitUntil: 'domcontentloaded' });
@@ -189,38 +222,28 @@ try {
     await point(160, 460, true);
     await point(260, 490, true);
     await page.waitForFunction(() => window.orbitMoved);
-    await point(260, 490, false);
-    async function setMode(mode) {
-        await page.locator('#btn-controls-toggle').click();
-        await page.locator('#btn-open-settings').click();
-        await page.getByRole('button', { name: 'Controls', exact: true }).click();
-        await page.getByLabel('Gesture Mode').selectOption(mode);
-        await page.locator('#btn-close-settings').click();
-    }
+    await page.evaluate(() => document.querySelector('#mode-3d canvas').addEventListener('pointermove', e => {
+        if (e.buttons === 1 && e.clientX > innerWidth + 10) window.dragBeyondEdge = true;
+    }));
+    await point(440, 490, true);
+    await page.waitForFunction(() => window.dragBeyondEdge);
+    await point(385, 490, false);
     async function pair(x, y, span, pinch, reverse = false) {
         await page.evaluate(({ x, y, span, pinch, reverse }) => {
             const hands = [x - span / 2, x + span / 2].map(px => ({ x: 0.5, pinch,
-                tip: { x: 0.9 - px * 0.8 / innerWidth, y: 0.1 + y * 0.8 / innerHeight } }));
+                tip: { x: 0.8 - px * 0.6 / innerWidth, y: 0.2 + y * 0.6 / innerHeight } }));
             window.testHand = reverse ? hands.reverse() : hands;
         }, { x, y, span, pinch, reverse });
-        await page.waitForFunction(pinch => document.querySelector('.hand-cursor.two-hands')?.classList.contains('pinched') === pinch, pinch);
+        await page.waitForFunction(pinch => window.portfolioHandControls.status.startsWith('Two Hands Detected') && Boolean(document.querySelector('.hand-cursor.two-hands.pinched')) === pinch, pinch);
     }
-    await setMode('pan');
-    const target = await page.evaluate(() => controls.target.toArray());
-    await point(160, 390, false);
-    await point(160, 390, true);
-    await point(220, 390, true);
-    await point(220, 390, false);
-    assert.notDeepEqual(await page.evaluate(() => controls.target.toArray()), target);
-    await setMode('zoom');
     const distance = () => page.evaluate(() => camera.position.distanceTo(controls.target));
     const beforeZoom = await distance();
     await point(180, 420, false);
-    await point(180, 420, true);
-    await point(180, 370, true);
+    await point(180, 420, false, true);
+    await point(180, 370, false, true);
     await point(180, 370, false);
     assert.ok(await distance() < beforeZoom);
-    await setMode('two');
+
     await pair(180, 330, 90, false);
     await pair(180, 330, 90, true);
     const beforePair = await distance();
@@ -230,8 +253,7 @@ try {
     assert.notDeepEqual(await page.evaluate(() => controls.target.toArray()), pairTarget);
     await pair(210, 335, 65, false);
     assert.equal(await page.evaluate(() => testHandLimit), 2);
-    await setMode('page');
-    await page.waitForFunction(() => testHandLimit === 1);
+
     await page.evaluate(() => { window.testHand = null; window.handleNav('portfolios/astronomy/index.html', true, true); });
     const galleryMenu = album.locator('#controls-toggle');
     await galleryMenu.waitFor();
@@ -243,19 +265,11 @@ try {
     await point(mx, my, false);
     await album.locator('#toggleSettings').click();
     await album.getByRole('button', { name: 'Controls', exact: true }).click();
-    async function pinchControl(locator) {
-        await locator.scrollIntoViewIfNeeded();
-        const rect = await locator.boundingBox();
-        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
-        await point(x, y, false);
-        await point(x, y, true);
-        await point(x, y, false);
-    }
     await pinchControl(album.getByLabel('Tracking Engine'));
     await pinchControl(album.getByRole('button', { name: 'CPU', exact: true }));
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
     assert.equal(await page.evaluate(() => testStreams.length), 1);
-    await album.getByLabel('Gesture Mode').selectOption('two');
+    assert.equal(await album.getByLabel('Gesture Mode').count(), 0);
     await album.locator('#closeSettings').click();
     await page.evaluate(() => {
         window.testHand = null;
@@ -272,7 +286,8 @@ try {
     await pair(px + 20, py, 145, true, true);
     await page.waitForFunction(() => document.querySelector('#exhibit-iframe').contentDocument.querySelector('#full-image-container').isZoomed());
     await pair(px, py, 145, false);
-    console.log('One-hand pan and zoom and two-hand pinch gestures move the scene and the album photo.');
+    console.log('A hover survives pinch jitter, a lost hand cancels the click, and a captured drag continues past the screen edge.');
+    console.log('One-hand and two-hand gestures navigate the scene and album photos without changing modes.');
     console.log('Hand pointing opens controls, scrolls the page and rotates the 3D scene. Album Settings controls the same camera.');
     console.log('GPU is tried first and CPU takes over after GPU startup or frame-processing failure.');
     console.log('Homepage starts tracking, gestures select and open an album, one stream controls photos, and tracking restarts on reload or after backgrounding.');

@@ -49,7 +49,7 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
     cursor: pointer;
     transition: color .2s ease, border-color .2s ease, padding-left .35s cubic-bezier(.16, 1, .3, 1);
 }
-.orbit-rail-item:hover,
+.orbit-rail-item:is(:hover, [data-hand-hover]),
 .orbit-rail-item:focus-visible { color: #fff; border-left-color: #00e5ff; padding-left: 24px; }
 .orbit-rail-item:focus-visible,
 .orbit-button:focus-visible { outline: 2px solid #00e5ff; outline-offset: 3px; }
@@ -88,11 +88,11 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
     cursor: pointer;
     transition: background-color .2s ease, color .2s ease, border-color .2s ease;
 }
-.orbit-button:hover { border-color: rgba(255, 255, 255, .34); background: rgba(14, 20, 32, .82); }
+.orbit-button:is(:hover, [data-hand-hover]) { border-color: rgba(255, 255, 255, .34); background: rgba(14, 20, 32, .82); }
 .orbit-button:disabled { opacity: .35; cursor: default; }
 /* Cyan is kept for active and focus states; the main action is the brighter glass key. */
 .orbit-button-primary { width: 100%; border-color: rgba(255, 255, 255, .34); background: rgba(238, 244, 248, .14); color: #fff; }
-.orbit-button-primary:hover { background: rgba(238, 244, 248, .22); border-color: rgba(255, 255, 255, .5); }
+.orbit-button-primary:is(:hover, [data-hand-hover]) { background: rgba(238, 244, 248, .22); border-color: rgba(255, 255, 255, .5); }
 .orbit-button-quiet { flex: 1 0 100%; color: #c5d8e4; border-color: rgba(255, 255, 255, .18); }
 .orbit-status { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 768px) { .orbit-rail { display: none; } }
@@ -127,7 +127,7 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
 #welcome-screen .social-icon:focus-visible,
 #btn-skip-intro:focus-visible { outline: 2px solid #00e5ff; outline-offset: 4px; }
 #welcome-screen .explore-btn:not(.secondary-btn) { border-color: rgba(0, 229, 255, .7); box-shadow: 0 0 32px rgba(0, 229, 255, .16), inset 0 0 18px rgba(0, 229, 255, .08); }
-#welcome-screen .explore-btn:not(.secondary-btn):hover { border-color: #fff; }
+#welcome-screen .explore-btn:not(.secondary-btn):is(:hover, [data-hand-hover]) { border-color: #fff; }
 
 /* ── 4. 2D mode ──────────────────────────────────────────────────────────── */
 #mode-2d {
@@ -274,7 +274,7 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
     transition: transform .55s cubic-bezier(.16, 1, .3, 1);
 }
 .nav-card.is-tilting .card-print { transition-duration: .1s; }
-.nav-card:hover, .nav-card:focus-visible { --lift: 36px; }
+.nav-card:is(:hover, [data-hand-hover]), .nav-card:focus-visible { --lift: 36px; }
 @media (min-width: 1001px) {
     .nav-card:nth-child(3n+1) { --wall-ry: 10deg; }
     .nav-card:nth-child(3n+2) { --wall-z: -52px; }
@@ -297,7 +297,7 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
 .card-photo img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .7s ease; }
 .card-photo img.is-loaded { opacity: 1; }
 .card-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3, 6, 13, 0) 42%, rgba(3, 6, 13, .86) 100%); }
-.nav-card:hover .card-photo { box-shadow: 0 0 0 1px rgba(0, 229, 255, .8), 0 40px 70px -20px rgba(0, 0, 0, 1), 0 0 44px -8px rgba(0, 229, 255, .35); }
+.nav-card:is(:hover, [data-hand-hover]) .card-photo { box-shadow: 0 0 0 1px rgba(0, 229, 255, .8), 0 40px 70px -20px rgba(0, 0, 0, 1), 0 0 44px -8px rgba(0, 229, 255, .35); }
 .nav-card:focus-visible .card-photo { box-shadow: 0 0 0 3px #00e5ff, 0 40px 70px -20px rgba(0, 0, 0, 1); }
 /* Two more prints from the collection sit behind the cover and fan out on approach. */
 .card-stack { position: absolute; inset: 0; transform-style: preserve-3d; }
@@ -312,9 +312,9 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
 }
 .card-sheet:nth-child(1) { transform: translateZ(-28px) rotate(-3.5deg) translate(-10px, 6px); }
 .card-sheet:nth-child(2) { transform: translateZ(-56px) rotate(3deg) translate(12px, 10px); }
-.nav-card:hover .card-sheet, .nav-card:focus-visible .card-sheet { filter: brightness(.9); }
-.nav-card:hover .card-sheet:nth-child(1), .nav-card:focus-visible .card-sheet:nth-child(1) { transform: translateZ(-28px) rotate(-7deg) translate(-38px, 0); }
-.nav-card:hover .card-sheet:nth-child(2), .nav-card:focus-visible .card-sheet:nth-child(2) { transform: translateZ(-56px) rotate(6.5deg) translate(42px, 6px); }
+.nav-card:is(:hover, [data-hand-hover]) .card-sheet, .nav-card:focus-visible .card-sheet { filter: brightness(.9); }
+.nav-card:is(:hover, [data-hand-hover]) .card-sheet:nth-child(1), .nav-card:focus-visible .card-sheet:nth-child(1) { transform: translateZ(-28px) rotate(-7deg) translate(-38px, 0); }
+.nav-card:is(:hover, [data-hand-hover]) .card-sheet:nth-child(2), .nav-card:focus-visible .card-sheet:nth-child(2) { transform: translateZ(-56px) rotate(6.5deg) translate(42px, 6px); }
 .card-shine {
     position: absolute;
     inset: 0;
@@ -378,5 +378,5 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
     #mode-2d.is-arriving .star-layer, #mode-2d.is-arriving .profile-pic-2d, #mode-2d.is-arriving .glitch-title,
     #mode-2d.is-arriving .mobile-browse-intro, #mode-2d.is-arriving .card-print { animation: none !important; }
     .card-print, .card-sheet, .card-photo img { transition: none; }
-    .nav-card:hover, .nav-card:focus-visible { --lift: 0px; }
+    .nav-card:is(:hover, [data-hand-hover]), .nav-card:focus-visible { --lift: 0px; }
 }

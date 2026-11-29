@@ -91,8 +91,8 @@ body:has(#viewer-controls-container.fade-out) #portfolio-return:not(:focus-visib
     color: var(--pc-text);
     transition: background-color .18s ease, border-color .18s ease, color .18s ease;
 }
-#controls-toggle:hover,
-#viewer-controls-toggle:hover {
+#controls-toggle:is(:hover, [data-hand-hover]),
+#viewer-controls-toggle:is(:hover, [data-hand-hover]) {
     border-color: var(--pc-line-strong);
     background: var(--pc-glass-hover);
     transform: none;
@@ -153,8 +153,8 @@ body:has(#loading-screen:not(.hidden)) #controls-container button { pointer-even
 }
 #controls-container #controls-list button[hidden],
 #viewer-controls-container #viewer-controls-list button[hidden] { display: none; }
-#controls-container #controls-list button:hover,
-#viewer-controls-container #viewer-controls-list button:hover {
+#controls-container #controls-list button:is(:hover, [data-hand-hover]),
+#viewer-controls-container #viewer-controls-list button:is(:hover, [data-hand-hover]) {
     border-color: transparent;
     background: rgba(255, 255, 255, .09);
     transform: none;
@@ -222,7 +222,7 @@ html.portfolio-back-steps[data-gallery-state] #exitViewer { display: none; }
     white-space: nowrap;
 }
 #controls-list > footer a:first-child::before { content: "\00a9\00a0"; }
-#controls-list > footer a:hover { background: rgba(255, 255, 255, .09); color: var(--pc-text); opacity: 1; }
+#controls-list > footer a:is(:hover, [data-hand-hover]) { background: rgba(255, 255, 255, .09); color: var(--pc-text); opacity: 1; }
 #controls-list > footer a:focus-visible { outline: 2px solid var(--pc-accent); outline-offset: -2px; border-radius: 10px; }
 #controls-list > #fps-counter {
     position: static !important;
@@ -284,7 +284,7 @@ body:has(#gallery-2d.active) #controls-list > #fps-counter { display: none !impo
     touch-action: manipulation;
     transition: background-color .18s ease, border-color .18s ease;
 }
-#gallery-3d > button:hover { border-color: var(--pc-line-strong) !important; background: var(--pc-glass-hover) !important; }
+#gallery-3d > button:is(:hover, [data-hand-hover]) { border-color: var(--pc-line-strong) !important; background: var(--pc-glass-hover) !important; }
 /* An open menu owns the screen until it is dismissed (it can reach the bottom edge on a phone held sideways). */
 body:has(#controls-container.expanded) #gallery-3d > button { opacity: 0; pointer-events: none; }
 @media (max-width: 600px) {
@@ -413,7 +413,7 @@ body:has(#metadataViewer.visible) #viewer-exif-strip { opacity: 0; }
     opacity: 1;
     transition: background-color .18s ease, border-color .18s ease, opacity .25s ease;
 }
-.nav-arrow:hover { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); opacity: 1; }
+.nav-arrow:is(:hover, [data-hand-hover]) { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); opacity: 1; }
 .nav-arrow:focus-visible { outline: 2px solid var(--pc-accent); outline-offset: 3px; border-radius: 50%; }
 #leftArrow { left: var(--pc-left); }
 #rightArrow { right: calc(var(--pc-right) + var(--pg-pane)); }
@@ -504,10 +504,10 @@ body:has(#viewer-controls-container.expanded) .nav-arrow { opacity: 0; pointer-e
     font-size: 14px;
     line-height: 1;
 }
-#closeSettings:hover,
-#closeLicense:hover,
-#lightPollutionMapCloseButton:hover,
-#map-overlay .btn-close-map:hover { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); }
+#closeSettings:is(:hover, [data-hand-hover]),
+#closeLicense:is(:hover, [data-hand-hover]),
+#lightPollutionMapCloseButton:is(:hover, [data-hand-hover]),
+#map-overlay .btn-close-map:is(:hover, [data-hand-hover]) { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); }
 #resetSettings { min-height: 44px; padding: 0 18px; border-radius: 999px; font: 600 14px/1 'Roboto', sans-serif; }
 .license-header { padding: 8px 8px 8px 20px; }
 
@@ -533,7 +533,7 @@ body:has(#viewer-controls-container.expanded) .nav-arrow { opacity: 0; pointer-e
     transition: background-color .18s ease, opacity .18s ease;
 }
 #hud .icon-btn[hidden] { display: none; }
-#hud .icon-btn:hover { background: rgba(255, 255, 255, .09); opacity: 1; }
+#hud .icon-btn:is(:hover, [data-hand-hover]) { background: rgba(255, 255, 255, .09); opacity: 1; }
 #hud .icon-btn:focus-visible { outline: 2px solid var(--pc-accent); outline-offset: -2px; }
 #hud .icon-btn.portfolio-menu-item svg { fill: none; }
 @media (max-width: 400px) {
@@ -581,8 +581,8 @@ html.portfolio-nested-steps #hud #btn-close { display: none !important; }
     font: 600 14px/1 'Roboto', sans-serif;
     cursor: pointer;
 }
-#empty-state .btn-upload:hover,
-#empty-state #btn-load-url:hover { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); }
+#empty-state .btn-upload:is(:hover, [data-hand-hover]),
+#empty-state #btn-load-url:is(:hover, [data-hand-hover]) { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); }
 #empty-state #url-input { min-width: 0; min-height: 44px; box-sizing: border-box; border-radius: 999px; padding: 0 16px; }
 #empty-state #url-input:focus-visible { outline: 2px solid var(--pc-accent); outline-offset: 3px; }
 #empty-state .upload-box { box-sizing: border-box; max-width: calc(100vw - 24px); padding: 28px 20px; border-color: var(--pc-line); border-radius: 14px; background: rgba(8, 12, 20, .92); }
@@ -665,7 +665,7 @@ html.portfolio-ai-open body:has(#layout-switch) #gallery-2d {
     padding: 0 var(--pc-right) var(--pc-bottom) var(--pc-left);
 }
 
-#viewer-controls-container .gallery-toolbar button:hover {
+#viewer-controls-container .gallery-toolbar button:is(:hover, [data-hand-hover]) {
     transform: none;
 }
 

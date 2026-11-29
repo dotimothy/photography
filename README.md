@@ -18,9 +18,11 @@ Choose **Galleries** to open the 2D gallery wall. This walkthrough enters Astron
 
 ### Navigate with your hands
 
-Allow webcam access on arrival, then point with your index finger. Pinch your thumb and index finger together and release to click. Keep them pinched while moving to scroll the page or rotate the 3D scene. The hand icon at the bottom left opens the mirrored preview, live tracking FPS, and **Stop Camera**.
+Allow webcam access on arrival. The hand icon at the bottom left shows **ON** when tracking is ready. Point with your index finger. When the control is outlined, pinch your thumb and index finger and release to click. Icons with tooltips show their labels while you point. Hold the pinch and drag to scroll, rotate the 3D scene, or pan a magnified photo. On an unzoomed album photo, drag left or right to browse. Pinch a text or number field to open the on-screen keyboard.
 
-Open **More** (**Menu** on phones) → **Settings** → **Controls**. In an album, open its menu and choose **Settings** → **Controls**. **Tracking Engine** offers **Auto (GPU First)**, **GPU**, and **CPU**. Auto falls back to CPU if GPU tracking fails. **Gesture Mode** also offers **Album Shortcuts** for swiping between photos and holding a pinch to open one. **One-Hand Pan** moves the view as you pinch and drag. In **One-Hand Zoom**, pinch and move up to zoom in or down to zoom out. **Two-Hand Zoom & Pan** keeps pointing available with one hand. With both hands open over the scene or photo, pinch with each hand. Spread them to zoom in, bring them closer to zoom out, or move both together to pan. Release either pinch to stop. The gesture mode, tracking engine, and **Start On Homepage Load** are saved on this device.
+Pinch with both hands over the scene or photo. Spread them to zoom in, bring them together to zoom out, or move them together to pan. You can also zoom with one hand by pinching your thumb and middle finger and moving up or down. The middle 60% of the webcam frame covers the whole screen. A held drag keeps moving past the screen edge.
+
+Open the menu and choose **Settings → Controls** to adjust startup or choose **Auto (GPU First)**, **GPU**, or **CPU**. Auto falls back to CPU if GPU tracking fails.
 
 Under **Webcam**, the default requests the highest resolution, then the highest frame rate at that size. With tracking on, the panel checks which resolutions the camera accepts. The **Resolution** and **Frame Rate** selectors show the automatic mode in pixels and FPS. Choose a preset or **Custom**, then select **Apply Webcam Settings**. **Active Webcam** shows the mode the browser applied. The portfolio remembers your choice for that webcam. The readout shows the negotiated webcam mode alongside the measured tracking FPS.
 

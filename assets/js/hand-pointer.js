@@ -1,34 +1,56 @@
+import { handKeyboard } from './hand-keyboard.js';
 import { navigationSurface, moveSurface } from './hand-navigation.js';
 
-// MediaPipe gives normalized, unmirrored landmarks. Leave a margin around the
-// camera image so every corner of the viewport is reachable with one hand.
-function screenCoordinate(value, size) {
-    return Math.max(0, Math.min(size - 1, (value - 0.1) * size / 0.8));
+// The central 60% of the camera frame covers the viewport. Keep the
+// overshoot for captured drags; only the cursor and hit test stop at the edge.
+export function screenCoordinate(value, size) {
+    return (value - 0.2) * size / 0.6;
 }
 
-function handPoint(points) {
-    const distance = (a, b) => Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
-    const palm = distance(5, 17);
+function edge(value, size) {
+    return Math.max(0, Math.min(size - 1, value));
+}
+
+function handPoint(points, aspect) {
+    const distance = (a, b) => Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y);
+    const palm = Math.max(distance(5, 17), distance(0, 9) * 0.8);
     if (palm < 0.035) return null;
     return { x: screenCoordinate(1 - points[8].x, innerWidth), y: screenCoordinate(points[8].y, innerHeight),
-        gap: distance(4, 8) / palm };
+        gap: distance(4, 8) / palm, middleGap: distance(4, 12) / palm,
+        wrist: points[0] };
+}
+
+function inFrame(frame, x, y) {
+    const rect = frame.getBoundingClientRect();
+    return { x: (x - rect.left) * frame.offsetWidth / rect.width - frame.clientLeft,
+        y: (y - rect.top) * frame.offsetHeight / rect.height - frame.clientTop };
 }
 
 function hitAt(x, y) {
     let doc = document;
+    x = edge(x, innerWidth);
+    y = edge(y, innerHeight);
     let element = doc.elementFromPoint(x, y);
     while (element?.tagName === 'IFRAME' && element.contentDocument) {
-        const rect = element.getBoundingClientRect();
-        x = (x - rect.left) * element.offsetWidth / rect.width - element.clientLeft;
-        y = (y - rect.top) * element.offsetHeight / rect.height - element.clientTop;
+        ({ x, y } = inFrame(element, x, y));
         doc = element.contentDocument;
         element = doc.elementFromPoint(x, y);
     }
     return { doc, element, x, y };
 }
 
+function capturedPoint(doc, x, y) {
+    const frames = [];
+    for (let view = doc.defaultView; view && view !== window; view = view.parent) frames.push(view.frameElement);
+    for (const frame of frames.reverse()) ({ x, y } = inFrame(frame, x, y));
+    return { x, y };
+}
+
+const actionSelector = 'button, a[href], input, textarea, label, select, summary, [role="button"], .toggle-switch, .thumb';
+const pinchClosed = 0.32, pinchOpen = 0.52;
+
 function clickTarget(element) {
-    return element?.closest('button, a[href], input, label, select, summary, [role="button"]') || element;
+    return element?.closest(actionSelector) || element;
 }
 
 function scrollContainer(element) {
@@ -41,13 +63,14 @@ function scrollContainer(element) {
     return doc.scrollingElement;
 }
 
-function dispatch(target, type, point, buttons) {
+function dispatch(target, type, point, buttons, relatedTarget = null) {
     const view = target.ownerDocument.defaultView;
     if (!view) return;
     const pointer = type.startsWith('pointer');
     const EventType = pointer ? view.PointerEvent : view.MouseEvent;
     target.dispatchEvent(new EventType(type, {
-        view, bubbles: true, cancelable: true, clientX: point.x, clientY: point.y,
+        view, bubbles: !type.endsWith('enter') && !type.endsWith('leave'), cancelable: true,
+        relatedTarget, detail: type === 'click' ? 1 : 0, clientX: point.x, clientY: point.y,
         button: 0, buttons, pointerType: 'pen', pointerId: 9271, isPrimary: true,
     }));
 }
@@ -56,11 +79,57 @@ export function createHandPointer() {
     const cursor = document.createElement('div');
     cursor.className = 'hand-cursor';
     cursor.setAttribute('aria-hidden', 'true');
-    let position, press, choices, pair, armed = false;
+    const tooltip = document.createElement('span');
+    tooltip.className = 'hand-tooltip';
+    cursor.append(tooltip);
+    let hover = null, closingTarget = null;
+    const styled = new WeakSet([document]);
+    let position, press, choices, pair, wrist, armed = false, middleArmed = false;
+
+    function setHover(next) {
+        const previous = hover;
+        hover = next;
+        if (next && !styled.has(next.doc)) {
+            const url = new URL('../css/hand-controls.css', import.meta.url).href;
+            if (![...next.doc.styleSheets].some(sheet => sheet.href === url)) {
+                const link = next.doc.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = url;
+                next.doc.head?.append(link);
+            }
+            styled.add(next.doc);
+        }
+        if (previous?.target === next?.target) return;
+        function boundary(from, to, entering) {
+            const target = from.target;
+            const related = to?.doc === from.doc ? to.target : null;
+            const ancestors = [];
+            for (let node = target; node && !node.contains(related); node = node.parentElement) ancestors.push(node);
+            if (entering) ancestors.reverse();
+            for (const prefix of ['pointer', 'mouse']) {
+                dispatch(target, prefix + (entering ? 'over' : 'out'), from, 0, related);
+                for (const node of ancestors) dispatch(node, prefix + (entering ? 'enter' : 'leave'), from, 0, related);
+            }
+            target.toggleAttribute('data-hand-hover', entering && target.matches(actionSelector) && !target.matches(':disabled'));
+        }
+        if (previous) boundary(previous, next, false);
+        if (next) boundary(next, previous, true);
+        const target = next?.target;
+        tooltip.textContent = target?.getAttribute('title') ||
+            (target && !target.textContent.trim() && target.getAttribute('aria-label')) || '';
+    }
 
     function closeChoices() {
         choices?.remove();
         choices = null;
+    }
+
+    function showPopup(element) {
+        choices = element;
+        const doc = element.ownerDocument;
+        choices.setAttribute('popover', 'auto');
+        (doc.querySelector('dialog:modal') || doc.fullscreenElement || doc.body).append(choices);
+        choices.showPopover?.();
     }
 
     // A camera gesture cannot open the operating system's native select popup.
@@ -69,7 +138,6 @@ export function createHandPointer() {
         const rect = select.getBoundingClientRect();
         choices = doc.createElement('div');
         choices.className = 'hand-choices';
-        choices.setAttribute('popover', 'auto');
         for (const option of select.options) {
             const button = doc.createElement('button');
             button.type = 'button';
@@ -85,8 +153,7 @@ export function createHandPointer() {
             };
             choices.append(button);
         }
-        (doc.querySelector('dialog:modal') || doc.fullscreenElement || doc.body).append(choices);
-        choices.showPopover?.();
+        showPopup(choices);
         const size = choices.getBoundingClientRect();
         choices.style.left = Math.max(4, Math.min(rect.left, doc.documentElement.clientWidth - size.width - 4)) + 'px';
         choices.style.top = Math.max(4, Math.min(rect.bottom, doc.documentElement.clientHeight - size.height - 4)) + 'px';
@@ -100,132 +167,173 @@ export function createHandPointer() {
         input.dispatchEvent(new input.ownerDocument.defaultView.Event('input', { bubbles: true }));
     }
 
-    function reset() {
-        closeChoices();
+    function reset(keepPopup = false) {
+        if (!keepPopup) closeChoices();
         if (press?.scene && press.doc.defaultView) {
             // Cancel the site's tap recognizer and release the scene's drag listeners.
             dispatch(press.element, 'pointercancel', press.last, 0);
             dispatch(press.doc.documentElement, 'pointerup', press.last, 0);
             dispatch(press.element, 'mouseup', press.last, 0);
         }
+        setHover(null);
+        closingTarget = null;
         cursor.remove();
         cursor.classList.remove('two-hands', 'pinched');
         pair = null;
-        press = position = null;
-        armed = false;
+        press = position = wrist = null;
+        armed = middleArmed = false;
     }
 
     function updatePair(a, b) {
-        if (!pair) {
-            reset(); // A second hand takes ownership before a pending tap can fire.
-            pair = { armed: false, last: null };
-        }
         const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
         const span = Math.hypot(a.x - b.x, a.y - b.y);
-        const hit = hitAt(x, y);
-        const surface = navigationSurface(hit.element);
-        if (a.gap > 0.43 || b.gap > 0.43) {
-            pair.last = null;
-            pair.armed = true;
+        if (!pair) {
+            if (!armed || a.gap >= pinchClosed || b.gap >= pinchClosed || span < 36) return false;
+            const hit = hitAt(x, y);
+            const surface = navigationSurface(hit.element);
+            if (!surface) return false;
+            reset(); // Cancel a pending one-hand click before transferring the drag.
+            pair = { surface, ...capturedPoint(hit.doc, x, y), span };
         }
-        const layer = document.querySelector('dialog:modal') || document.fullscreenElement || document.body;
-        if (cursor.parentNode !== layer) layer.append(cursor);
-        cursor.style.left = x + 'px';
-        cursor.style.top = y + 'px';
-        cursor.classList.add('two-hands');
-        if (pair.last && (surface !== pair.last.surface || span < 36)) {
-            pair.last = null;
-            pair.armed = false;
+        if (a.gap > pinchOpen || b.gap > pinchOpen || span < 36 || !pair.surface.isConnected) {
+            reset();
+            return true;
         }
-        if (!pair.last && pair.armed && a.gap < 0.27 && b.gap < 0.27 && surface && span >= 36) {
-            pair.last = { surface, x: hit.x, y: hit.y, span };
-            pair.armed = false;
-        }
-        const last = pair.last;
-        cursor.classList.toggle('pinched', Boolean(last));
-        if (!last) return;
-        let dx = hit.x - last.x, dy = hit.y - last.y, scale = span / last.span;
+        showCursor(x, y);
+        cursor.classList.add('two-hands', 'pinched');
+        const local = capturedPoint(pair.surface.ownerDocument, x, y);
+        let dx = local.x - pair.x, dy = local.y - pair.y, scale = span / pair.span;
         if (Math.hypot(dx, dy) < 3) dx = dy = 0;
         if (Math.abs(Math.log(scale)) < 0.018) scale = 1;
-        if (!dx && !dy && scale === 1) return;
-        moveSurface(surface, { x: last.x, y: last.y, dx, dy, scale });
-        last.x += dx;
-        last.y += dy;
-        if (scale !== 1) last.span = span;
+        if (dx || dy || scale !== 1) {
+            moveSurface(pair.surface, { x: pair.x, y: pair.y, dx, dy, scale });
+            pair.x += dx;
+            pair.y += dy;
+            if (scale !== 1) pair.span = span;
+        }
+        return true;
     }
 
-    function update(hands, mode) {
-        const first = hands[0] && handPoint(hands[0]);
-        const second = mode === 'two' && hands[1] && handPoint(hands[1]);
-        if (first && second) { updatePair(first, second); return; }
-        if (pair) reset();
-        if (!first) { reset(); return; }
-        const { x, y, gap } = first;
-        position = position ? { x: position.x + (x - position.x) * 0.7, y: position.y + (y - position.y) * 0.7 } : { x, y };
-        const hit = hitAt(position.x, position.y);
-        if (!hit.element || (press && (hit.doc !== press.doc || !press.element.isConnected))) { reset(); return; }
+    function showCursor(x, y) {
         const topChoice = choices?.ownerDocument === document && choices.matches(':popover-open');
         const layer = (topChoice && choices) || document.querySelector('dialog:modal') || document.fullscreenElement || document.body;
         if (cursor.parentNode !== layer) layer.append(cursor);
-        cursor.style.left = position.x + 'px';
-        cursor.style.top = position.y + 'px';
-        if (gap > 0.43) armed = true;
-        if (!press && armed && gap < 0.27) {
-            press = { ...hit, last: hit, target: clickTarget(hit.element), scroll: scrollContainer(hit.element),
+        cursor.style.left = edge(x, innerWidth) + 'px';
+        cursor.style.top = edge(y, innerHeight) + 'px';
+        tooltip.classList.toggle('align-left', x > innerWidth / 2);
+        tooltip.classList.toggle('above', y > innerHeight - 60);
+    }
+
+    function update(hands, aspect) {
+        const points = hands.map(hand => handPoint(hand, aspect)).filter(Boolean);
+        if (!points.length) { reset(true); return; }
+        if (points.length === 2 && updatePair(points[0], points[1])) return;
+        if (pair) reset();
+        // MediaPipe can reorder detections. A resting second hand should not steal the pointer.
+        if (points.length === 2 && wrist) {
+            const distance = p => Math.hypot(p.wrist.x - wrist.x, p.wrist.y - wrist.y);
+            if (distance(points[1]) < distance(points[0])) points.reverse();
+        }
+        const { x, y, gap, middleGap } = points[0];
+        wrist = points[0].wrist;
+        position = position ? { x: position.x + (x - position.x) * 0.7, y: position.y + (y - position.y) * 0.7 } : { x, y };
+        let hit = hitAt(position.x, position.y);
+        if (!hit.element || (press && !press.element.isConnected)) { reset(); return; }
+        showCursor(position.x, position.y);
+        if (middleGap > 0.48) middleArmed = true;
+        if (gap > pinchOpen) {
+            armed = true;
+            closingTarget = null;
+        } else if (!press && !closingTarget && hover?.target.matches(actionSelector)) {
+            closingTarget = hover;
+        }
+        if (closingTarget && (closingTarget.doc !== hit.doc || !closingTarget.target.isConnected ||
+            Math.hypot(hit.x - closingTarget.x, hit.y - closingTarget.y) > 24 ||
+            clickTarget(hit.doc.elementFromPoint(closingTarget.x, closingTarget.y)) !== closingTarget.target)) {
+            closingTarget = null;
+        }
+        const zoom = middleArmed && middleGap < 0.24 && gap > pinchOpen && navigationSurface(hit.element);
+        if (!press && armed && (gap < pinchClosed || zoom)) {
+            // Fingers curl toward the thumb at pinch onset. Latch the last hovered
+            // control when the fingertip shifts just outside it during that frame.
+            if (!zoom && closingTarget) hit = { ...closingTarget, element: closingTarget.target };
+            closingTarget = null;
+            const origin = capturedPoint(hit.doc, position.x, position.y);
+            press = { ...hit, ...origin, last: origin, target: clickTarget(hit.element), scroll: scrollContainer(hit.element),
                 scene: hit.element.matches('#mode-3d canvas, #gallery-3d canvas'), dragged: false };
+            setHover({ ...hit, target: press.target });
             if (choices && !choices.contains(hit.element)) closeChoices();
             if (press.target.matches?.('input[type="range"]:enabled')) moveSlider(press.target, hit);
-            if (mode === 'pan' || mode === 'zoom') press.surface = navigationSurface(hit.element);
+            press.zoom = Boolean(zoom);
+            press.surface = zoom || hit.element.closest('.input-overlay, #viewport');
+            if (press.zoom) middleArmed = false;
             if (press.surface) press.scene = false;
             if (press.scene) {
                 dispatch(press.element, 'pointerdown', hit, 1);
                 dispatch(press.element, 'mousedown', hit, 1);
             }
         }
-        cursor.classList.toggle('pinched', Boolean(press && gap <= 0.43));
+        const released = press?.zoom ? middleGap > pinchOpen : gap > pinchOpen;
+        cursor.classList.toggle('pinched', Boolean(press && !released));
         if (!press) {
+            setHover(closingTarget || { ...hit, target: clickTarget(hit.element) });
             dispatch(hit.element, 'pointermove', hit, 0);
+            dispatch(hit.element, 'mousemove', hit, 0);
             return;
         }
         const down = press;
-        if (Math.hypot(hit.x - down.x, hit.y - down.y) > 12) down.dragged = true;
-        if (gap > 0.43) {
+        const local = capturedPoint(down.doc, position.x, position.y);
+        const travel = Math.hypot(local.x - down.x, local.y - down.y);
+        const slop = down.target.matches(actionSelector) ? 22 : 12;
+        if (!released && travel > slop) down.dragged = true;
+        if (released) {
             press = null;
+            if (down.zoom) { armed = false; return; }
+            if (down.dragged && down.surface?.matches('.input-overlay') && !down.surface.parentElement.isZoomed?.()) {
+                const dx = local.x - down.x, dy = local.y - down.y;
+                const app = down.doc.defaultView?.galleryApp;
+                if (app && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+                    if (dx < 0) app.next();
+                    else app.prev();
+                }
+                return;
+            }
             if (down.scene) {
-                dispatch(down.element, 'pointerup', hit, 0);
-                dispatch(down.element, 'mouseup', hit, 0);
+                const end = !down.dragged && travel <= slop ? down : local;
+                dispatch(down.element, 'pointerup', end, 0);
+                dispatch(down.element, 'mouseup', end, 0);
             }
             if (down.target.matches?.('input[type="range"]:enabled')) {
                 down.target.dispatchEvent(new down.doc.defaultView.Event('change', { bubbles: true }));
                 return;
             }
-            if (!down.dragged && clickTarget(hit.element) === down.target && !down.target.matches(':disabled')) {
+            const underPointer = clickTarget(hit.element);
+            const originTarget = hover && clickTarget(down.doc.elementFromPoint(hover.x, hover.y));
+            const nearbyRelease = hit.doc === down.doc && travel <= slop && originTarget === down.target;
+            if (!down.dragged && (underPointer === down.target || nearbyRelease) && !down.target.matches(':disabled')) {
                 down.target.focus?.({ preventScroll: true });
                 if (down.target.tagName === 'SELECT') openChoices(down.target);
-                else {
-                    if (down.surface?.matches('#mode-3d canvas')) {
-                        dispatch(down.element, 'pointerdown', hit, 1);
-                        dispatch(down.element, 'pointerup', hit, 0);
-                    }
-                    dispatch(down.target, 'click', hit, 0);
-                }
+                else if (down.target.matches('textarea, input:not([type]), input:is([type="text"], [type="number"], [type="password"], [type="email"], [type="search"], [type="tel"], [type="url"])') && !down.target.readOnly) {
+                    showPopup(handKeyboard(down.target, closeChoices));
+                } else if (down.target.matches('#collections a.nav-card[href]') && down.doc.defaultView.handleNav) {
+                    down.doc.defaultView.handleNav(down.target.getAttribute('href'), true, true);
+                } else dispatch(down.target, 'click', hit, 0);
             }
         } else if (down.dragged) {
             if (down.surface) {
-                if (navigationSurface(hit.element) !== down.surface) { reset(); return; }
-                const dx = hit.x - down.last.x, dy = hit.y - down.last.y;
-                const motion = mode === 'pan' ? { dx, dy, scale: 1 }
-                    : { dx: 0, dy: 0, scale: Math.exp(-dy * 3 / hit.doc.documentElement.clientHeight) };
+                const dx = local.x - down.last.x, dy = local.y - down.last.y;
+                const motion = !down.zoom ? { dx, dy, scale: 1 }
+                    : { dx: 0, dy: 0, scale: Math.exp(-dy * 3 / down.doc.documentElement.clientHeight) };
                 moveSurface(down.surface, { ...motion, x: down.x, y: down.y });
             } else if (down.scene) {
-                dispatch(down.element, 'pointermove', hit, 1);
-                dispatch(down.element, 'mousemove', hit, 1);
+                dispatch(down.element, 'pointermove', local, 1);
+                dispatch(down.element, 'mousemove', local, 1);
             } else if (down.target.matches?.('input[type="range"]:enabled')) {
-                moveSlider(down.target, hit);
+                moveSlider(down.target, local);
             } else if (down.scroll) {
-                down.scroll.scrollBy({ left: down.last.x - hit.x, top: down.last.y - hit.y, behavior: 'instant' });
+                down.scroll.scrollBy({ left: down.last.x - local.x, top: down.last.y - local.y, behavior: 'instant' });
             }
-            down.last = hit;
+            down.last = local;
         }
     }
     return { update, reset };

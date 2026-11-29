@@ -29,7 +29,6 @@
 .hand-preview button:focus-visible { outline: 2px solid var(--pc-accent, #00e5ff); }
 
 body:has(#home-controls) > .hand-preview { z-index: 4200; }
-#collections .hand-selected { outline: 2px solid #00e5ff; outline-offset: 3px; }
 
 .hand-launcher, .hand-preview {
     --hand-bottom: max(12px, env(safe-area-inset-bottom, 0px));
@@ -53,7 +52,20 @@ body:has(> #site-performance-hud) :is(.hand-launcher, .hand-preview) {
     background: rgba(8,12,20,.83);
     cursor: pointer;
 }
-.hand-launcher.tracking { color: #8be2ec; }
+.hand-launcher[data-tracking="active"] { color: #93f1ff; border-color: currentColor; }
+.hand-tracking-badge {
+    position: absolute;
+    bottom: -3px;
+    right: -5px;
+    padding: 2px 4px;
+    border: 2px solid #101722;
+    border-radius: 8px;
+    background: #93f1ff;
+    color: #062027;
+    font: 700 10px/1 system-ui, sans-serif;
+}
+.hand-launcher[data-tracking="starting"] .hand-tracking-badge { background: #ffce83; }
+.hand-tracking-badge[hidden] { display: none; }
 .hand-launcher[hidden] { display: none; }
 .hand-launcher:focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
 body:has(#home-controls) > .hand-launcher { z-index: 4200; }
@@ -141,3 +153,38 @@ body:has(#home-controls) > .hand-launcher { z-index: 4200; }
 #mode-2d[data-hand-zoom], #gallery-2d[data-hand-zoom] { overflow-x: auto; }
 #mode-2d[data-hand-zoom] .hero-container { align-self: flex-start; box-sizing: border-box; }
 .hand-cursor.two-hands { border-style: double; border-width: 4px; width: 26px; height: 26px; }
+
+.hand-keyboard {
+    position: fixed;
+    inset: auto 0 max(8px, env(safe-area-inset-bottom));
+    z-index: 2147483600;
+    box-sizing: border-box;
+    width: min(30rem, calc(100% - 16px));
+    max-height: 65dvh;
+    overflow: auto;
+    margin: 0 auto;
+    padding: 8px;
+    border: 1px solid #51636e;
+    border-radius: 10px;
+    background: #101722;
+    color: #eef4f8;
+}
+.hand-keyboard output { display: block; min-height: 1.5em; white-space: pre; overflow: hidden; }
+.hand-keyboard-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 3px; }
+.hand-keyboard-keys button { min-height: 44px; padding: 0; background: #202c38; color: inherit; border: 0; border-radius: 5px; cursor: pointer; }
+[data-hand-hover] { outline: 2px solid #93f1ff !important; outline-offset: -2px; }
+.hand-tooltip {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    width: max-content;
+    max-width: min(42vw, 18rem);
+    padding: 4px 8px;
+    border-radius: 5px;
+    background: #101722;
+    color: #eef4f8;
+    font: 500 13px/1.35 system-ui, sans-serif;
+}
+.hand-tooltip.align-left { left: auto; right: 50%; }
+.hand-tooltip.above { top: auto; bottom: calc(100% + 6px); }
+.hand-tooltip:empty, .hand-cursor.pinched .hand-tooltip { display: none; }
