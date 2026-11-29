@@ -3,9 +3,37 @@ import { createHandPointer, handPoint } from './hand-pointer.js';
 import { openHandCamera, bindCameraSettings } from './hand-camera.js';
 import { createCalibration, loadCalibration } from './hand-calibration.js';
 import { showHandTutorial } from './hand-tutorial.js';
+import { readHandModel } from './hand-model.js';
 
 const visionURL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32';
 const modelURL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const modelMarkup = `<div class="hand-model"><strong>MediaPipe Hand Landmarker</strong>
+    <span data-model-state></span><progress aria-label="Hand Tracking Model Download" hidden></progress></div>`;
+
+function byteSize(bytes) {
+    if (bytes < 1000) return bytes + ' B';
+    if (bytes < 1000000) return (bytes / 1000).toFixed(1) + ' kB';
+    return (bytes / 1000000).toFixed(2) + ' MB';
+}
+
+function renderModel(container, model) {
+    const bar = container.querySelector('.hand-model progress');
+    bar.hidden = model?.phase !== 'downloading';
+    let label = 'Loads When Tracking Starts';
+    if (!bar.hidden) {
+        if (model.total) {
+            bar.max = model.total;
+            bar.value = model.received;
+            label = `Downloading · ${Math.floor(100 * model.received / model.total)}% · ${byteSize(model.received)} of ${byteSize(model.total)}`;
+        } else {
+            bar.removeAttribute('value');
+            label = 'Downloading · ' + byteSize(model.received) + ' received';
+        }
+    } else if (model?.phase === 'loaded') label = 'Loaded Into Memory · ' + byteSize(model.received);
+    else if (model?.phase === 'failed') label = 'Download Failed · ' + model.error;
+    const output = container.querySelector('[data-model-state]');
+    if (output.textContent !== label) output.textContent = label;
+}
 
 const autoStartKey = 'portfolioHandTrackingAutoStart';
 
@@ -66,7 +94,12 @@ function bindTrackingSettings(owner) {
         <fieldset><legend>Tracking</legend>
             <div>
                 <label class="setting-row"><span class="setting-label">Hand Tracking</span><input type="checkbox" id="hand-tracking-active" aria-describedby="hand-tracking-status"></label>
-                <div class="hand-status-line"><span id="hand-tracking-status" role="status"></span><span data-hand-metrics></span></div>
+                <div class="hand-status-line"><span id="hand-tracking-status" role="status"></span></div>
+            </div>
+            ${modelMarkup}
+            <div class="hand-speed"><strong>Tracking Performance</strong>
+                <dl><div><dt>Tracking Rate</dt><dd data-hand-rate>—</dd></div>
+                <div><dt>Detection Time</dt><dd data-hand-latency>—</dd></div></dl>
             </div>
             <label class="setting-row"><span class="setting-label">Start On Homepage Load</span><input type="checkbox" id="hand-tracking-autostart"></label>
             <label class="setting-row"><span class="setting-label">Tracking Engine</span>
@@ -95,7 +128,10 @@ function bindTrackingSettings(owner) {
         active.checked = Boolean(tracker?.active);
         const status = tracker?.status || 'Off';
         if (output.textContent !== status) output.textContent = status;
-        pane.querySelector('[data-hand-metrics]').textContent = tracker?.metrics.split(' · ')[0] || '';
+        renderModel(pane, tracker?.modelDownload);
+        const speed = tracker?.performance;
+        pane.querySelector('[data-hand-rate]').textContent = speed ? speed.fps + ' FPS' : '—';
+        pane.querySelector('[data-hand-latency]').textContent = speed ? speed.ms.toFixed(1) + ' ms/frame' : '—';
         syncCamera();
         engine.value = tracker?.engine || 'auto';
         calibrate.disabled = !tracker?.ready;
@@ -205,6 +241,10 @@ function install() {
     badge.className = 'hand-tracking-badge';
     badge.setAttribute('aria-hidden', 'true');
     launcher.append(badge);
+    const downloadNotice = document.createElement('span');
+    downloadNotice.className = 'hand-download-notice';
+    downloadNotice.setAttribute('aria-hidden', 'true');
+    launcher.append(downloadNotice);
     if (!homeButton) document.body.append(launcher);
     launcher.hidden = false;
     const panel = document.createElement('section');
@@ -214,6 +254,7 @@ function install() {
     panel.setAttribute('aria-label', 'Hand Controls');
     panel.innerHTML = '<canvas width="320" height="240" aria-label="Mirrored webcam with detected hand landmarks"></canvas><span role="status"></span><span data-hand-metrics></span><small></small><div class="hand-preview-actions"><button type="button" data-tutorial>One-Hand Tutorial</button><button type="button" data-calibrate>Calibrate Hand Controls</button><button type="button" data-stop>Stop Camera</button></div>';
     document.body.append(panel);
+    panel.querySelector('[role="status"]').insertAdjacentHTML('afterend', modelMarkup);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
     const status = panel.querySelector('[role="status"]'), stopButton = panel.querySelector('[data-stop]');
     const calibrationButton = panel.querySelector('[data-calibrate]');
@@ -230,8 +271,15 @@ function install() {
         if (!panel.hidden && !session && !status.textContent) start();
     });
     let session = null;
+    let modelDownload = null;
     function publish() {
         showActive(Boolean(session));
+        renderModel(panel, modelDownload);
+        downloadNotice.hidden = modelDownload?.phase !== 'downloading';
+        if (!downloadNotice.hidden) {
+            const amount = modelDownload.total ? Math.floor(100 * modelDownload.received / modelDownload.total) + '%' : byteSize(modelDownload.received);
+            downloadNotice.textContent = 'Downloading Hand Model · ' + amount;
+        }
         const tracking = session?.running && !session.camera?.scanning ? 'active' : session ? 'starting' : 'off';
         calibrationButton.disabled = tracking !== 'active';
         calibrationButton.textContent = profile ? 'Recalibrate Hand Controls' : 'Calibrate Hand Controls';
@@ -266,6 +314,8 @@ function install() {
         discoverCamera() { return session?.camera?.discover(publish); },
         setCamera(size, fps) { return session?.camera?.choose(size, fps, publish); },
         get metrics() { return session?.metrics || ''; },
+        get performance() { return session?.camera?.scanning ? null : session?.performance; },
+        get modelDownload() { return modelDownload; },
         get engine() { return engine; },
         setEngine, toggle,
     };
@@ -285,9 +335,11 @@ function install() {
     function stop(message = '', detail = '') {
         const current = session;
         session = null;
+        if (!message || modelDownload?.phase !== 'failed') modelDownload = null;
         calibration.cancel();
         pointer.reset();
         if (current) {
+            current.controller.abort();
             if (current.video.cancelVideoFrameCallback) current.video.cancelVideoFrameCallback(current.frame);
             else cancelAnimationFrame(current.frame);
             current.camera?.close();
@@ -311,7 +363,8 @@ function install() {
         const video = document.createElement('video');
         video.muted = true;
         video.playsInline = true;
-        const active = session = { video };
+        const active = session = { video, controller: new AbortController() };
+        modelDownload = null;
         canvas.hidden = true;
         stopButton.textContent = 'Stop Camera';
         panel.querySelector('small').hidden = true;
@@ -333,20 +386,55 @@ function install() {
             video.srcObject = stream;
             await video.play();
             if (session !== active) return;
-            setStatus('Loading Hand Tracking…');
+            setStatus('Loading Hand Tracking Runtime…');
             const { FilesetResolver, HandLandmarker } = await import(visionURL + '/vision_bundle.mjs');
             if (session !== active) return;
             const fileset = await FilesetResolver.forVisionTasks(visionURL + '/wasm');
             if (session !== active) return;
+            modelDownload = { phase: 'downloading', received: 0, total: 0 };
+            setStatus('Downloading Hand Tracking Model…');
+            let modelBytes;
+            try {
+                const response = await fetch(modelURL, { signal: active.controller.signal });
+                let lastReport = 0;
+                modelBytes = await readHandModel(response, (received, total) => {
+                    if (session !== active) return;
+                    const firstChunk = received > 0 && !modelDownload.received;
+                    modelDownload = { phase: 'downloading', received, total };
+                    const now = performance.now();
+                    if (!received || firstChunk || now - lastReport >= 100 || received === total) {
+                        lastReport = now;
+                        publish();
+                    }
+                });
+            } catch (error) {
+                if (session !== active) return;
+                modelDownload = { phase: 'failed', error: error.message };
+                stop('Hand Model Download Failed', error.message);
+                return;
+            }
+            if (session !== active) return;
+            modelDownload = { phase: 'loaded', received: modelBytes.byteLength };
+            let frameCount = 0, detectionTime = 0, intervalStart = 0;
+            function resetMeasurement() {
+                frameCount = 0;
+                detectionTime = 0;
+                intervalStart = performance.now();
+                active.performance = null;
+                active.metrics = '';
+                metrics.textContent = '';
+            }
             async function useDelegate(delegate) {
                 active.running = false;
-                setStatus(`Loading ${delegate} Hand Tracking…`);
+                resetMeasurement();
+                setStatus(`Initializing ${delegate} Hand Tracking…`);
                 const detector = await HandLandmarker.createFromOptions(fileset, {
-                    baseOptions: { modelAssetPath: modelURL, delegate }, runningMode: 'VIDEO', numHands: 2
+                    baseOptions: { modelAssetBuffer: modelBytes, delegate }, runningMode: 'VIDEO', numHands: 2
                 });
                 if (session !== active) { closeDetector(detector); return false; }
                 active.detector = detector;
                 panel.dataset.delegate = delegate;
+                intervalStart = performance.now();
                 return true;
             }
             let configuredEngine;
@@ -370,17 +458,22 @@ function install() {
             canvas.hidden = false;
             hint.textContent = pointerHint + ' ' + oneHandHint;
             hint.hidden = false;
-            let lastFrame = -1, frameCount = 0, intervalStart = performance.now();
-            function measure(now) {
+            let lastFrame = -1;
+            function measure(started) {
+                const now = performance.now();
+                detectionTime += now - started;
                 frameCount++;
                 if (now - intervalStart < 1000) return;
                 const settings = active.camera.settings();
                 const rate = Math.round(frameCount * 1000 / (now - intervalStart));
                 const size = settings.width && settings.height ? ` · Webcam ${settings.width} × ${settings.height}` : '';
                 const fps = settings.frameRate ? ` at ${Math.round(settings.frameRate)} FPS` : '';
-                active.metrics = `Tracking ${rate} FPS${size}${fps}`;
+                const ms = detectionTime / frameCount;
+                active.performance = { fps: rate, ms };
+                active.metrics = `Tracking ${rate} FPS · ${ms.toFixed(1)} ms/frame${size}${fps}`;
                 metrics.textContent = active.metrics;
                 frameCount = 0;
+                detectionTime = 0;
                 intervalStart = now;
                 publish();
             }
@@ -393,8 +486,7 @@ function install() {
                 if (session !== active) return;
                 if (active.camera.scanning) {
                     pointer.reset();
-                    frameCount = 0;
-                    intervalStart = now;
+                    resetMeasurement();
                     schedule();
                     return;
                 }
@@ -403,6 +495,7 @@ function install() {
                     try {
                         if (configuredEngine !== engine && !await selectEngine()) return;
                         let hands;
+                        const started = performance.now();
                         try {
                             hands = active.detector.detectForVideo(video, now).landmarks;
                         } catch (error) {
@@ -416,7 +509,7 @@ function install() {
                             if (await useDelegate('CPU')) schedule();
                             return;
                         }
-                        measure(now);
+                        measure(started);
                         if (!panel.hidden) {
                             const previewHeight = Math.round(canvas.width * video.videoHeight / video.videoWidth);
                             if (previewHeight && canvas.height !== previewHeight) canvas.height = previewHeight;

@@ -14,6 +14,27 @@ try {
         localStorage.setItem('portfolioHandGestureMode', 'shortcuts'); // Older sessions use the unified controls too.
         window.testStreams = [];
         window.testDelegates = [];
+        window.testModelRequests = 0;
+        const fetchResource = window.fetch.bind(window);
+        window.fetch = (url, options) => {
+            if (!String(url).endsWith('/hand_landmarker.task')) return fetchResource(url, options);
+            window.testModelRequests++;
+            const stream = new ReadableStream({
+                start(controller) {
+                    controller.enqueue(Uint8Array.of(1, 2));
+                    const finish = () => {
+                        controller.enqueue(Uint8Array.of(3, 4));
+                        controller.close();
+                    };
+                    if (sessionStorage.getItem('testedHandDownload')) finish();
+                    else {
+                        sessionStorage.setItem('testedHandDownload', 'yes');
+                        window.completeHandDownload = finish;
+                    }
+                }
+            });
+            return Promise.resolve(new Response(stream, { headers: { 'Content-Length': '4' } }));
+        };
         navigator.mediaDevices.getUserMedia = async constraints => {
             const stream = await acquire(constraints);
             window.testStreams.push(stream);
@@ -28,7 +49,8 @@ try {
             export const FilesetResolver = { forVisionTasks() {} };
             export const HandLandmarker = {
                 HAND_CONNECTIONS: [],
-                createFromOptions(fileset, { numHands, baseOptions: { delegate } }) {
+                createFromOptions(fileset, { numHands, baseOptions: { delegate, modelAssetBuffer } }) {
+                    if (modelAssetBuffer?.join() !== '1,2,3,4') throw Error('Missing hand model bytes');
                     window.testHandLimit = numHands;
                     window.testDelegates.push(delegate);
                     if (delegate === 'GPU' && window.failGPUInit) throw Error('GPU unavailable');
@@ -76,6 +98,11 @@ try {
     }));
     await page.goto(base + '/index.html?mode=2d', { waitUntil: 'domcontentloaded' });
     const launcher = page.locator('#btn-hand-controls');
+    const model = page.locator('[data-hand-settings] .hand-model');
+    await launcher.getByText('Downloading Hand Model · 50%').waitFor();
+    assert.match(await model.textContent(), /Downloading · 50% · 2 B of 4 B/);
+    assert.equal(await model.locator('progress').evaluate(el => el.position), 0.5);
+    await page.evaluate(() => window.completeHandDownload());
     await page.waitForFunction(() => window.portfolioHandControls?.metrics.includes(' FPS'));
     assert.equal(await launcher.getAttribute('aria-expanded'), 'false');
     const box = await launcher.boundingBox();
@@ -196,6 +223,10 @@ try {
     await page.waitForFunction(value => Number(document.querySelector('#render-star-brightness').value) > value, initialValue);
     await point(sx + slide, sy, false);
     await pinchControl(page.getByRole('button', { name: 'Controls', exact: true }));
+    assert.match(await model.innerText(), /Loaded Into Memory · 4 B/);
+    await page.waitForFunction(() => document.querySelector('[data-hand-rate]').textContent.endsWith(' FPS'));
+    assert.match(await page.locator('[data-hand-rate]').innerText(), /[1-9]\d* FPS/);
+    assert.match(await page.locator('[data-hand-latency]').innerText(), /\d+\.\d ms\/frame/);
     await page.locator('[data-hand-settings] [data-calibrate]').click();
     await page.getByRole('dialog', { name: 'Calibrate Hand Controls' }).getByRole('button', { name: 'Cancel' }).click();
     const engine = page.getByLabel('Tracking Engine');
@@ -232,6 +263,7 @@ try {
     await page.evaluate(() => { window.failGPUFrame = true; });
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
     assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU', 'CPU', 'GPU', 'GPU', 'CPU']);
+    assert.equal(await page.evaluate(() => testModelRequests), 1);
     await pinchControl(page.locator('#collections .nav-card[data-gallery="food"]'));
     await page.waitForFunction(() => document.querySelector('#iframe-container.active #exhibit-iframe')?.contentWindow?.galleryApp?.images?.length);
     await page.evaluate(() => { window.testHand = null; });

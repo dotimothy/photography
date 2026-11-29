@@ -67,6 +67,19 @@ body:has(> #site-performance-hud) :is(.hand-launcher, .hand-preview) {
 }
 .hand-launcher[data-tracking="starting"] .hand-tracking-badge { background: #ffce83; }
 .hand-tracking-badge[hidden] { display: none; }
+.hand-download-notice {
+    position: absolute;
+    left: calc(100% + 10px);
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: #101722;
+    color: #e4edf2;
+    white-space: nowrap;
+    font: 500 12px/1.4 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+.hand-download-notice[hidden], .hand-launcher[aria-expanded="true"] .hand-download-notice { display: none; }
 .hand-launcher[hidden] { display: none; }
 .hand-launcher:focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
 body:has(#home-controls) > .hand-launcher { z-index: 4200; }
@@ -74,6 +87,13 @@ body:has(> #viewport) > :is(.hand-launcher, .hand-preview) { z-index: 2100; }
 .hand-preview { top: auto; bottom: calc(var(--hand-bottom) + 52px); max-height: calc(100dvh - var(--hand-bottom) - 70px); overflow: auto; }
 .hand-preview [data-hand-metrics] { font-variant-numeric: tabular-nums; color: #b4c5cf; font-size: 12px; }
 .hand-preview [data-hand-metrics]:empty { display: none; }
+.hand-model, .hand-speed { display: grid; gap: 8px; }
+.hand-model [data-model-state], .hand-speed dt { color: #adbcc7; font-size: 13px; }
+.hand-model progress { width: 100%; accent-color: var(--pc-accent, #93f1ff); }
+.hand-model progress[hidden] { display: none; }
+.hand-speed dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.hand-speed dd { margin: 4px 0 0; font-weight: 600; }
+.hand-model, .hand-speed dd { font-variant-numeric: tabular-nums; }
 .hand-cursor {
     position: fixed;
     z-index: 2147483647;
@@ -151,8 +171,8 @@ body:has(> #viewport) > :is(.hand-launcher, .hand-preview) { z-index: 2100; }
     min-width: 7rem;
     min-height: 50px;
     padding-inline: 18px;
-    font-size: 16px;
 }
+.hand-settings-tabs .hand-controls-tab { font-size: 16px; }
 .settings-modal:has(#settings-pane-controls.active) { width: min(920px, 100%); }
 #settingsModal .settings-content:has(.hand-controls-tab[aria-pressed="true"]) { width: min(620px, 100%); max-width: 100%; }
 @media (max-width: 360px) {

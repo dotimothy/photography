@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handPoint } from '../assets/js/hand-pointer.js';
+import { readHandModel } from '../assets/js/hand-model.js';
+
+test('hand model reports received bytes with and without a known size', async () => {
+    for (const total of [0, 3]) {
+        const stream = new ReadableStream({
+            start(controller) {
+                controller.enqueue(Uint8Array.of(1));
+                controller.enqueue(Uint8Array.of(2, 3));
+                controller.close();
+            }
+        });
+        const response = new Response(stream, { headers: total ? { 'Content-Length': String(total) } : {} });
+        const updates = [];
+        const bytes = await readHandModel(response, (...update) => updates.push(update));
+        assert.deepEqual([...bytes], [1, 2, 3]);
+        assert.deepEqual(updates, [[0, total], [1, total], [3, total]]);
+    }
+});
+
+test('hand model rejects failed, empty, and truncated downloads', async () => {
+    const read = response => readHandModel(response, () => {});
+    await assert.rejects(read(new Response(null, { status: 503 })), /HTTP 503/);
+    await assert.rejects(read(new Response(null)), /Incomplete/);
+    await assert.rejects(read(new Response(Uint8Array.of(1), { headers: { 'Content-Length': '2' } })), /Incomplete/);
+});
 
 test('fingers reach past all four screen edges with a stationary wrist', () => {
     const hand = Array.from({ length: 21 }, () => ({ x: 0.50, y: 0.60 }));
