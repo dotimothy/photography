@@ -368,7 +368,7 @@ export function createHandPointer() {
         tooltip.classList.toggle('above', y > innerHeight - 60);
     }
 
-    function update(hands, aspect, calibration = defaultCalibration) {
+    function update(hands, aspect, calibration = defaultCalibration, cursorOrigin) {
         const now = performance.now();
         const measured = hands.map(hand => handPoint(hand, aspect, innerWidth, innerHeight, calibration)).filter(Boolean);
         if (!measured.length) {
@@ -424,7 +424,8 @@ export function createHandPointer() {
         const { gap, middleGap } = points[0];
         let { gripX, gripY } = points[0];
         wrist = points[0].wrist;
-        if (!steeringOrigin) {
+        if (cursorOrigin) steeringOrigin = cursorOrigin;
+        else if (!steeringOrigin) {
             // A straight index can project beyond the viewport on first sight.
             // Start that axis at center, keeping a personal calibration intact.
             const centerOutside = (value, extent) => calibration === defaultCalibration && (value < 0 || value > extent) ? 0.5 - value / extent : 0;
@@ -582,5 +583,11 @@ export function createHandPointer() {
             down.last = local;
         }
     }
-    return { update, reset };
+    function recenter(point) {
+        reset();
+        // Wait for movement before allowing a dwell click beneath the new cursor.
+        lastSelection = { target: null, x: innerWidth / 2, y: innerHeight / 2 };
+        return { x: point.wrist.x, y: point.wrist.y, offsetX: 0.5 - point.x, offsetY: 0.5 - point.y };
+    }
+    return { update, reset, recenter };
 }

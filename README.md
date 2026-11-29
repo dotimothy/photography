@@ -28,7 +28,9 @@ Open the menu and choose **Settings → Controls** to choose **Auto (GPU First)*
 
 The hand icon shows when the MediaPipe Hand Landmarker is downloading. Open **Settings → Controls → Tracking** to see the received bytes and, when the download size is available, the percentage. Once tracking starts, **Tracking Rate** shows how many webcam frames the detector processes per second. **Detection Time** shows the average milliseconds spent detecting hands per processed frame. Both readings update about once a second.
 
-If the cursor feels off-center or clicking feels unreliable, choose **Calibrate Hand Controls** in the hand preview or in **Settings → Controls**. Rest your wrist, point comfortably toward the center with your thumb apart, then hold a natural thumb–index pinch when prompted. Each pose is captured automatically. The portfolio remembers your resting aim and pinch distance in this browser.
+To reset the cursor position, select **Recenter Cursor** in the bottom-left hand preview or **Settings → Controls**. Hold one hand in a comfortable pointing position for one second. That pose becomes the center of the screen for this tracking session.
+
+If clicking feels unreliable, choose **Calibrate Hand Controls** in the hand preview or in **Settings → Controls**. Rest your wrist, point comfortably toward the center with your thumb apart, then hold a natural thumb–index pinch when prompted. Each pose is captured automatically. The portfolio remembers your resting aim and pinch distance in this browser.
 
 In **Settings → Controls**, the live preview shows your mirrored webcam with the detected hand landmarks. The default camera request is **1920 × 1080 at 30 FPS**. Under **Webcam**, **Active Webcam** shows the resolution and frame rate your camera delivers. Choose a preset or **Custom**, then select **Apply Webcam Settings** to save a different mode for that webcam.
 

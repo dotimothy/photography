@@ -275,6 +275,7 @@ try {
     await page.locator('[data-hand-settings] [data-calibrate]').click();
     await page.getByRole('dialog', { name: 'Calibrate Hand Controls' }).getByRole('button', { name: 'Cancel' }).click();
     const engine = page.getByLabel('Tracking Engine');
+    assert.equal(await page.locator('[data-hand-settings]').getByRole('button', { name: 'Recenter Cursor' }).isEnabled(), true);
     await aimAt(engine);
     await aimAt(page.locator('.hand-choices').getByRole('button', { name: 'CPU', exact: true }));
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
@@ -582,6 +583,17 @@ try {
     await page.getByRole('button', { name: 'Recalibrate Hand Controls' }).click();
     await calibration.getByRole('button', { name: 'Cancel' }).click();
     assert.equal(await page.evaluate(() => window.portfolioHandControls.calibrated), true);
+    await page.locator('.hand-preview').getByRole('button', { name: 'Recenter Cursor' }).click();
+    await page.waitForFunction(() => portfolioHandControls.status.startsWith('Show One Hand To Recenter'));
+    const offsetX = restingX + 60;
+    await pinchSample(offsetX, restingY, 0.11);
+    await page.waitForFunction(() => !portfolioHandControls.recentering && document.querySelector('.hand-cursor'));
+    const afterReset = await calibratedCursor.evaluate(el => [parseFloat(el.style.left), parseFloat(el.style.top)]);
+    assert.ok(Math.hypot(afterReset[0] - size.width / 2, afterReset[1] - size.height / 2) < 3);
+    await pinchSample(offsetX + 40, restingY, 0.11);
+    await page.waitForFunction(() => parseFloat(document.querySelector('.hand-cursor').style.left) > innerWidth / 2 + 30);
+    assert.equal(await page.evaluate(() => portfolioHandControls.calibrated && testStreams.length === 1), true);
+    await page.evaluate(() => { window.testHand = null; });
     await page.getByRole('button', { name: 'Recalibrate Hand Controls' }).click();
     await calibration.getByRole('button', { name: 'Use Default Calibration' }).click();
     assert.equal(await page.evaluate(() => window.portfolioHandControls.calibrated), false);

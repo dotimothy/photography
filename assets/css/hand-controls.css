@@ -191,7 +191,7 @@ body:has(> #viewport) > :is(.hand-launcher, .hand-preview) { z-index: 2100; }
     [data-hand-settings] :is(.setting-select, .setting-input) { width: 100%; }
 }
 [data-hand-settings] .rendering-note { max-width: 65ch; margin: 0; font-size: 13px; line-height: 1.55; color: #adbcc7; }
-[data-hand-settings] button:is([data-apply], [data-calibrate], [data-tutorial]), .hand-settings-tabs button, .hand-calibration button, .hand-tutorial button {
+[data-hand-settings] button:is([data-apply], [data-recenter], [data-calibrate], [data-tutorial]), .hand-settings-tabs button, .hand-calibration button, .hand-tutorial button {
     border-radius: 6px;
     color: inherit;
     padding: 6px 12px;
