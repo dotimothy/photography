@@ -5,6 +5,15 @@ const commonResolutions = [
     [1600, 1200], [1280, 960], [1280, 720], [1024, 768], [800, 600],
     [640, 480], [640, 360], [320, 240],
 ];
+const defaultCameraMode = { width: 1920, height: 1080, frameRate: 30 };
+
+export function defaultCameraConstraints() {
+    return {
+        width: { ideal: defaultCameraMode.width },
+        height: { ideal: defaultCameraMode.height },
+        frameRate: { ideal: defaultCameraMode.frameRate },
+    };
+}
 
 function pixelCount(resolution) {
     const [width, height] = resolution.split('x').map(Number);
@@ -23,7 +32,7 @@ export async function openHandCamera(track) {
     const highestRates = new Map();
     let selected = 'auto', rate = 'auto', message = '';
     let busy = false, scanning = false, completed = false, closed = false;
-    let automatic;
+    let autoSize = (size.width || defaultCameraMode.width) + 'x' + (size.height || defaultCameraMode.height);
     const remember = ({ width, height, frameRate }, maximized = false) => {
         if (!width || !height) return;
         const size = width + 'x' + height;
@@ -32,25 +41,18 @@ export async function openHandCamera(track) {
     };
     remember(size);
     async function apply(resolution, fps) {
-        const [w, h] = resolution === 'auto' ? automatic : resolution.split('x').map(Number);
-        const constraints = {
-            width: { exact: w },
-            height: { exact: h },
-            frameRate: fps === 'auto' ? { ideal: maxRate } : { exact: Number(fps) },
-        };
-        if (native.resizeMode) constraints.resizeMode = resolution === 'auto' ? native.resizeMode : { ideal: 'none' };
+        const constraints = defaultCameraConstraints();
+        if (resolution !== 'auto') {
+            const [w, h] = resolution.split('x').map(Number);
+            constraints.width = { exact: w };
+            constraints.height = { exact: h };
+            if (native.resizeMode) constraints.resizeMode = { ideal: 'none' };
+        }
+        if (fps !== 'auto') constraints.frameRate = { exact: Number(fps) };
         await track.applyConstraints(constraints);
-        remember(track.getSettings(), fps === 'auto');
-    }
-    if (track.applyConstraints) {
-        try { await track.applyConstraints({ ...native, width: { ideal: maxWidth }, height: { ideal: maxHeight } }); }
-        catch { /* Keep the usable mode initially negotiated by getUserMedia. */ }
-    }
-    const best = track.getSettings();
-    automatic = [best.width, best.height];
-    remember(best);
-    if (track.applyConstraints && best.width && best.height) {
-        try { await apply('auto', 'auto'); } catch { /* The camera's negotiated rate remains usable. */ }
+        const applied = track.getSettings();
+        remember(applied);
+        if (resolution === 'auto' && applied.width && applied.height) autoSize = applied.width + 'x' + applied.height;
     }
     if (preferenceKey) {
         try {
@@ -68,7 +70,7 @@ export async function openHandCamera(track) {
         get message() { return message; }, get busy() { return busy; },
         get scanning() { return scanning; }, get completed() { return completed; },
         get sizes() { return [...sizes].sort((a, b) => pixelCount(b) - pixelCount(a)); },
-        get autoSize() { return automatic.join('x'); },
+        get autoSize() { return autoSize; },
         highestRate(size) { return highestRates.get(size === 'auto' ? this.autoSize : size); },
         caps, settings: () => track.getSettings(),
         async choose(resolution, fps, publish) {
@@ -134,8 +136,6 @@ export async function openHandCamera(track) {
                         catch (e) { if (e.name !== 'OverconstrainedError') throw e; }
                     }
                 }
-                const largest = this.sizes[0];
-                if (largest) automatic = largest.split('x').map(Number);
                 completed = true;
                 if (limited) message = 'Verified sizes are listed. Use Custom for other dimensions.';
             } catch { completed = true; message = 'Camera mode discovery is unavailable. You can enter a custom size.'; }
@@ -153,15 +153,17 @@ export async function openHandCamera(track) {
 
 export function bindCameraSettings(pane, owner) {
     const fields = document.createElement('fieldset');
+    const defaultSizeLabel = `Default · ${defaultCameraMode.width} × ${defaultCameraMode.height}`;
+    const defaultRateLabel = `Default · ${defaultCameraMode.frameRate} FPS`;
     fields.className = 'hand-camera-settings';
     fields.innerHTML = `<legend>Webcam</legend>
         <label class="setting-row"><span id="webcam-size-label">Resolution</span>
-            <select class="setting-select" aria-labelledby="webcam-size-label" data-size><option value="auto">Auto</option></select></label>
+            <select class="setting-select" aria-labelledby="webcam-size-label" data-size><option value="auto">${defaultSizeLabel}</option></select></label>
         <div data-custom-size hidden>
             <label class="setting-row">Width (px)<input class="setting-input" type="number" min="1" step="1" required></label>
             <label class="setting-row">Height (px)<input class="setting-input" type="number" min="1" step="1" required></label></div>
         <label class="setting-row"><span id="webcam-rate-label">Frame Rate</span>
-            <select class="setting-select" aria-labelledby="webcam-rate-label" data-rate><option value="auto">Auto</option></select></label>
+            <select class="setting-select" aria-labelledby="webcam-rate-label" data-rate><option value="auto">${defaultRateLabel}</option></select></label>
         <label class="setting-row" data-custom-rate hidden>Custom FPS
             <input class="setting-input" type="number" min="0.01" step="any" required></label>
         <div class="setting-row hand-camera-current"><span>Active Webcam</span><output>Off</output></div>
@@ -186,8 +188,8 @@ export function bindCameraSettings(pane, owner) {
         fields.disabled = !camera;
         if (!camera) {
             if (previous) {
-                size.replaceChildren(new Option('Auto', 'auto'));
-                rate.replaceChildren(new Option('Auto', 'auto'));
+                size.replaceChildren(new Option(defaultSizeLabel, 'auto'));
+                rate.replaceChildren(new Option(defaultRateLabel, 'auto'));
             }
             dimensions.hidden = customRate.hidden = true;
             previous = null;
@@ -203,7 +205,7 @@ export function bindCameraSettings(pane, owner) {
         const key = [camera.autoSize, ...sizes].join();
         if (key !== optionsKey || camera !== previous) {
             const value = applied ? camera.selected : size.value;
-            size.replaceChildren(new Option('Auto · ' + formatSize(camera.autoSize), 'auto'),
+            size.replaceChildren(new Option(defaultSizeLabel, 'auto'),
                 ...sizes.map(s => new Option(formatSize(s), s)), new Option('Custom…', 'custom'));
             size.value = value;
             optionsKey = key;
@@ -228,7 +230,7 @@ export function bindCameraSettings(pane, owner) {
         const rateKey = [fastest, ...rates].join();
         if (rateKey !== ratesKey || applied) {
             const value = applied ? String(camera.rate) : rate.value;
-            rate.replaceChildren(new Option(fastest ? 'Auto · ' + formatRate(fastest) : 'Auto · Highest Available', 'auto'),
+            rate.replaceChildren(new Option(defaultRateLabel, 'auto'),
                 ...rates.map(n => new Option(formatRate(n), String(n))), new Option('Custom…', 'custom'));
             rate.value = [...rate.options].some(option => option.value === value) ? value : 'auto';
             ratesKey = rateKey;

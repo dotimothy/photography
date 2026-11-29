@@ -36,6 +36,7 @@ try {
             return Promise.resolve(new Response(stream, { headers: { 'Content-Length': '4' } }));
         };
         navigator.mediaDevices.getUserMedia = async constraints => {
+            window.requestedVideo = constraints.video;
             const stream = await acquire(constraints);
             window.testStreams.push(stream);
             return stream;
@@ -104,6 +105,9 @@ try {
     assert.equal(await model.locator('progress').evaluate(el => el.position), 0.5);
     await page.evaluate(() => window.completeHandDownload());
     await page.waitForFunction(() => window.portfolioHandControls?.metrics.includes(' FPS'));
+    assert.deepEqual(await page.evaluate(() => requestedVideo), {
+        facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 },
+    });
     assert.equal(await launcher.getAttribute('aria-expanded'), 'false');
     const box = await launcher.boundingBox();
     assert.ok(box.x < 25 && box.y + box.height > 770);
@@ -222,7 +226,23 @@ try {
     await pinchSample(sx + slide, sy + 35, 0.01);
     await page.waitForFunction(value => Number(document.querySelector('#render-star-brightness').value) > value, initialValue);
     await point(sx + slide, sy, false);
+    async function verifySettingsPreview(host) {
+        const canvas = host.locator('.hand-settings-preview');
+        await canvas.scrollIntoViewIfNeeded();
+        await canvas.evaluate(el => new Promise((resolve, reject) => {
+            const ctx = el.getContext('2d');
+            const deadline = performance.now() + 10000;
+            function check() {
+                if (ctx.getImageData(1, 1, 1, 1).data[3] === 255) resolve();
+                else if (performance.now() > deadline) reject(Error('Settings did not render a webcam frame'));
+                else requestAnimationFrame(check);
+            }
+            check();
+        }));
+    }
     await pinchControl(page.getByRole('button', { name: 'Controls', exact: true }));
+    await verifySettingsPreview(page);
+    assert.equal(await launcher.getAttribute('aria-expanded'), 'false');
     assert.match(await model.innerText(), /Loaded Into Memory · 4 B/);
     await page.waitForFunction(() => document.querySelector('[data-hand-rate]').textContent.endsWith(' FPS'));
     assert.match(await page.locator('[data-hand-rate]').innerText(), /[1-9]\d* FPS/);
@@ -447,6 +467,7 @@ try {
     await point(mx, my, false);
     await album.locator('#toggleSettings').click();
     await album.getByRole('button', { name: 'Controls', exact: true }).click();
+    await verifySettingsPreview(album);
     await pinchControl(album.getByLabel('Tracking Engine'));
     await pinchControl(album.getByRole('button', { name: 'CPU', exact: true }));
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');

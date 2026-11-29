@@ -66,14 +66,14 @@ test('wrist drift and distance from the webcam leave one-hand aim, pan and zoom 
     assert.notEqual(after.cameraX, before.cameraX);
 });
 
-test('camera enumerates native sizes sharing a width and maximizes fps at the selected size', async () => {
+test('camera discovers higher rates and restores the preferred 30 FPS or the supported fallback', async () => {
     const { openHandCamera } = await import('../assets/js/hand-camera.js');
     const modes = [
         { width: 2304, height: 1536, frameRate: 24 },
         { width: 2304, height: 1296, frameRate: 48 },
         { width: 1152, height: 864, frameRate: 120 },
     ];
-    let settings = modes[2];
+    let settings = modes[0];
     const camera = await openHandCamera({
         readyState: 'live',
         getCapabilities: () => ({
@@ -88,7 +88,7 @@ test('camera enumerates native sizes sharing a width and maximizes fps at the se
                 return (!rule.exact || rule.exact === mode[key]) && (!rule.max || mode[key] <= rule.max);
             }));
             if (!mode) throw new DOMException('Unsupported mode', 'OverconstrainedError');
-            settings = { ...mode, frameRate: constraints.frameRate?.exact || mode.frameRate };
+            settings = { ...mode, frameRate: constraints.frameRate?.exact || Math.min(constraints.frameRate?.ideal ?? Infinity, mode.frameRate) };
         }
     });
     assert.deepEqual(settings, modes[0]);
@@ -100,9 +100,9 @@ test('camera enumerates native sizes sharing a width and maximizes fps at the se
     assert.equal(camera.highestRate('1152x864'), 120);
     assert.deepEqual(settings, modes[0]);
     await camera.choose('1152x864', 'auto', () => {});
-    assert.deepEqual(settings, modes[2]);
+    assert.deepEqual(settings, { ...modes[2], frameRate: 30 });
     await camera.choose('2304x1536', '120', () => {});
     assert.equal(camera.selected, '1152x864');
-    assert.deepEqual(settings, modes[2]);
+    assert.deepEqual(settings, { ...modes[2], frameRate: 30 });
     assert.match(camera.message, /does not support/);
 });

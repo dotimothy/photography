@@ -1,6 +1,6 @@
 // One camera session follows the portfolio from its landing page into embedded albums.
 import { createHandPointer, handPoint } from './hand-pointer.js';
-import { openHandCamera, bindCameraSettings } from './hand-camera.js';
+import { openHandCamera, bindCameraSettings, defaultCameraConstraints } from './hand-camera.js';
 import { createCalibration, loadCalibration } from './hand-calibration.js';
 import { showHandTutorial } from './hand-tutorial.js';
 import { readHandModel } from './hand-model.js';
@@ -96,6 +96,7 @@ function bindTrackingSettings(owner) {
                 <label class="setting-row"><span class="setting-label">Hand Tracking</span><input type="checkbox" id="hand-tracking-active" aria-describedby="hand-tracking-status"></label>
                 <div class="hand-status-line"><span id="hand-tracking-status" role="status"></span></div>
             </div>
+            <canvas class="hand-settings-preview" width="320" height="180" role="img" aria-label="Mirrored webcam with detected hand landmarks" hidden></canvas>
             ${modelMarkup}
             <div class="hand-speed"><strong>Tracking Performance</strong>
                 <dl><div><dt>Tracking Rate</dt><dd data-hand-rate>—</dd></div>
@@ -110,6 +111,10 @@ function bindTrackingSettings(owner) {
     const active = pane.querySelector('#hand-tracking-active');
     const autoStart = pane.querySelector('#hand-tracking-autostart');
     const output = pane.querySelector('#hand-tracking-status');
+    const preview = pane.querySelector('.hand-settings-preview');
+    const observer = new IntersectionObserver(([entry]) => {
+        owner.portfolioHandControls?.setPreviewVisible(preview, entry.isIntersecting);
+    });
     const syncCamera = bindCameraSettings(pane, owner);
     pane.insertAdjacentHTML('beforeend', `<fieldset class="hand-gestures"><legend>Gestures</legend>
         <button type="button" data-tutorial>One-Hand Tutorial</button>
@@ -128,6 +133,7 @@ function bindTrackingSettings(owner) {
         active.checked = Boolean(tracker?.active);
         const status = tracker?.status || 'Off';
         if (output.textContent !== status) output.textContent = status;
+        preview.hidden = !tracker?.ready;
         renderModel(pane, tracker?.modelDownload);
         const speed = tracker?.performance;
         pane.querySelector('[data-hand-rate]').textContent = speed ? speed.fps + ' FPS' : '—';
@@ -140,7 +146,7 @@ function bindTrackingSettings(owner) {
             calibrate.disabled ? 'Turn on hand tracking to calibrate.' : 'Set your resting pointer position and pinch distance.';
     };
     engine.onchange = () => owner.portfolioHandControls?.setEngine(engine.value);
-    active.addEventListener('change', () => owner.portfolioHandControls?.toggle());
+    active.addEventListener('change', () => owner.portfolioHandControls?.toggle(false));
     autoStart.checked = autoStartEnabled();
     autoStart.addEventListener('change', () => {
         try { localStorage.setItem(autoStartKey, autoStart.checked ? 'on' : 'off'); } catch { /* Storage is optional. */ }
@@ -150,11 +156,16 @@ function bindTrackingSettings(owner) {
     });
     function subscribe() {
         owner.addEventListener('portfolio-hand-state', sync);
+        observer.observe(preview);
         sync();
     }
     subscribe();
     window.addEventListener('pageshow', subscribe);
-    window.addEventListener('pagehide', () => owner.removeEventListener('portfolio-hand-state', sync));
+    window.addEventListener('pagehide', () => {
+        observer.disconnect();
+        owner.portfolioHandControls?.setPreviewVisible(preview, false);
+        owner.removeEventListener('portfolio-hand-state', sync);
+    });
 }
 
 function install() {
@@ -256,6 +267,7 @@ function install() {
     document.body.append(panel);
     panel.querySelector('[role="status"]').insertAdjacentHTML('afterend', modelMarkup);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
+    const settingsPreviews = new Set();
     const status = panel.querySelector('[role="status"]'), stopButton = panel.querySelector('[data-stop]');
     const calibrationButton = panel.querySelector('[data-calibrate]');
     calibrationButton.onclick = calibrate;
@@ -291,9 +303,9 @@ function install() {
         launcher.title = label + (status.textContent ? ' · ' + status.textContent : '');
         window.dispatchEvent(new Event('portfolio-hand-state'));
     }
-    function toggle() {
+    function toggle(openPanel = true) {
         if (session) stopByUser();
-        else { expand(true); start(); }
+        else { expand(Boolean(openPanel)); start(); }
     }
     function stopByUser() {
         try { sessionStorage.setItem(choiceKey, 'off'); } catch { /* Storage is optional. */ }
@@ -316,6 +328,10 @@ function install() {
         get metrics() { return session?.metrics || ''; },
         get performance() { return session?.camera?.scanning ? null : session?.performance; },
         get modelDownload() { return modelDownload; },
+        setPreviewVisible(preview, visible) {
+            if (visible) settingsPreviews.add(preview);
+            else settingsPreviews.delete(preview);
+        },
         get engine() { return engine; },
         setEngine, toggle,
     };
@@ -372,7 +388,7 @@ function install() {
         try {
             if (!navigator.mediaDevices?.getUserMedia) throw Error('Camera access requires HTTPS or localhost and a supported browser.');
             const stream = await navigator.mediaDevices.getUserMedia({
-                audio: false, video: { facingMode: 'user', width: { ideal: 7680 }, height: { ideal: 4320 }, frameRate: { ideal: 60 } }
+                audio: false, video: { facingMode: 'user', ...defaultCameraConstraints() }
             });
             if (session !== active) { stream.getTracks().forEach(track => track.stop()); return; }
             active.stream = stream;
@@ -510,7 +526,7 @@ function install() {
                             return;
                         }
                         measure(started);
-                        if (!panel.hidden) {
+                        if (!panel.hidden || settingsPreviews.size) {
                             const previewHeight = Math.round(canvas.width * video.videoHeight / video.videoWidth);
                             if (previewHeight && canvas.height !== previewHeight) canvas.height = previewHeight;
                             const { width, height } = canvas;
@@ -530,6 +546,10 @@ function install() {
                                     ctx.arc(p.x * width, p.y * height, 2.5, 0, Math.PI * 2);
                                     ctx.fill();
                                 }
+                            }
+                            for (const preview of settingsPreviews) {
+                                if (preview.height !== height) preview.height = height;
+                                preview.getContext('2d').drawImage(canvas, 0, 0);
                             }
                         }
                         active.running = true;

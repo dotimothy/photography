@@ -30,7 +30,7 @@ The hand icon shows when the MediaPipe Hand Landmarker is downloading. Open **Se
 
 If the cursor feels off-center or clicking feels unreliable, choose **Calibrate Hand Controls** in the hand preview or in **Settings → Controls**. Rest your wrist, point comfortably toward the center with your thumb apart, then hold a natural thumb–index pinch when prompted. Each pose is captured automatically. The portfolio remembers your resting aim and pinch distance in this browser.
 
-Under **Webcam**, the default requests the highest resolution, then the highest frame rate at that size. With tracking on, the panel checks which resolutions the camera accepts. The **Resolution** and **Frame Rate** selectors show the automatic mode in pixels and FPS. Choose a preset or **Custom**, then select **Apply Webcam Settings**. **Active Webcam** shows the mode the browser applied. The portfolio remembers your choice for that webcam. The readout shows the negotiated webcam mode alongside the measured tracking FPS.
+In **Settings → Controls**, the live preview shows your mirrored webcam with the detected hand landmarks. The default camera request is **1920 × 1080 at 30 FPS**. Under **Webcam**, **Active Webcam** shows the resolution and frame rate your camera delivers. Choose a preset or **Custom**, then select **Apply Webcam Settings** to save a different mode for that webcam.
 
 ### Explore About Me and the Gear Bag
 
