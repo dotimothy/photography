@@ -48,7 +48,7 @@ try {
                             } : hand.tip;
                             if (tip) {
                                 points[8] = { ...tip };
-                                points[4] = { x: tip.x + (hand.pinch ? 0.01 : 0.08), y: tip.y };
+                                points[4] = { x: tip.x + (hand.thumbOffset ?? (hand.pinch ? 0.01 : 0.08)), y: tip.y };
                                 points[12] = { x: points[4].x + (hand.middle ? 0.01 : 0.09), y: tip.y };
                                 if (hand.spread !== undefined) points[8].x = points[4].x - hand.spread;
                             }
@@ -83,6 +83,12 @@ try {
         await point(x, y, true);
         await point(x, y, false);
     }
+    async function pinchSample(x, y, thumbOffset) {
+        await page.evaluate(({ x, y, thumbOffset }) => {
+            window.testHand = { x: 0.5, cursor: { x, y }, thumbOffset };
+        }, { x, y, thumbOffset });
+        await page.waitForFunction(() => window.detectedTestHand === window.testHand);
+    }
     const lx = box.x + box.width / 2, ly = box.y + box.height / 2;
     assert.equal(await launcher.getAttribute('data-tracking'), 'active');
     assert.equal(await launcher.locator('.hand-tracking-badge').innerText(), 'ON');
@@ -105,7 +111,8 @@ try {
     await point(lx + 18, ly, false);
     assert.equal(await page.evaluate(() => launcherClicks), 0);
     // Closing the pinch nudges the fingertip off the button. Keep the hovered target.
-    await point(lx + 28, ly, true);
+    await pinchSample(lx + 28, ly, 0.01);
+    assert.deepEqual(await cursorPosition(), steady);
     // Opening the hand can move the fingertip farther from the original button.
     await point(lx + 110, ly, false);
     await page.waitForFunction(() => document.getElementById('btn-hand-controls').getAttribute('aria-expanded') === 'true');
@@ -114,8 +121,40 @@ try {
     await page.locator('.hand-preview canvas').waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => testStreams.length), 1);
     assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU']);
-    await pinchControl(page.locator('#btn-controls-toggle'));
+    const menu = page.locator('#btn-controls-toggle');
+    const homeMenuBox = await menu.boundingBox();
+    const menuX = homeMenuBox.x + homeMenuBox.width / 2, menuY = homeMenuBox.y + homeMenuBox.height / 2;
+    await point(menuX, menuY, false);
+    // Open a half-finished pinch and point away without activating the button.
+    await pinchSample(menuX, menuY + 30, 0.055);
+    await point(menuX, menuY + 55, false);
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    await point(menuX, menuY, false);
+    const buttonAim = await cursorPosition();
+    // Bend the index finger down more than a button-height while the gap closes
+    // over several frames, holds, then opens. Both hover and cursor stay on Menu.
+    for (const [dy, gap] of [[14, 0.07], [34, 0.058], [52, 0.04], [62, 0.025], [78, 0.012], [80, 0.012], [55, 0.04]]) {
+        await pinchSample(menuX, menuY + dy, gap);
+        assert.deepEqual(await cursorPosition(), buttonAim);
+        assert.equal(await menu.getAttribute('data-hand-hover'), '');
+        assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    }
+    await pinchSample(menuX, menuY, 0.08);
+    assert.equal(await menu.getAttribute('aria-expanded'), 'true');
     await pinchControl(page.locator('#btn-open-settings'));
+    await page.locator('[data-tab="rendering"]').click();
+    const slider = page.locator('#render-star-brightness');
+    await slider.scrollIntoViewIfNeeded();
+    const sliderBox = await slider.boundingBox();
+    const sx = sliderBox.x + sliderBox.width / 3, sy = sliderBox.y + sliderBox.height / 2;
+    await point(sx, sy, false);
+    await pinchSample(sx, sy + 35, 0.01);
+    const initialValue = Number(await slider.inputValue());
+    // After contact, moving the held pinch deliberately still drags from the aimed position.
+    const slide = sliderBox.width / 3;
+    await pinchSample(sx + slide, sy + 35, 0.01);
+    await page.waitForFunction(value => Number(document.querySelector('#render-star-brightness').value) > value, initialValue);
+    await point(sx + slide, sy, false);
     await pinchControl(page.getByRole('button', { name: 'Controls', exact: true }));
     const engine = page.getByLabel('Tracking Engine');
     await engine.selectOption('CPU');

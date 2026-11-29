@@ -85,7 +85,7 @@ export function createHandPointer() {
     const tooltip = document.createElement('span');
     tooltip.className = 'hand-tooltip';
     cursor.append(tooltip);
-    let hover = null, closingTarget = null;
+    let hover = null, buttonPinch = null;
     const styled = new WeakSet([document]);
     let position, lastPointTime, press, choices, pair, grip, wrist, armed = false, middleArmed = false;
 
@@ -179,7 +179,7 @@ export function createHandPointer() {
             dispatch(press.element, 'mouseup', press.last, 0);
         }
         setHover(null);
-        closingTarget = null;
+        buttonPinch = null;
         cursor.remove();
         cursor.classList.remove('two-hands', 'transforming', 'pinched', 'paging');
         pair = grip = null;
@@ -242,7 +242,8 @@ export function createHandPointer() {
             const distance = p => Math.hypot(p.wrist.x - wrist.x, p.wrist.y - wrist.y);
             if (distance(points[1]) < distance(points[0])) points.reverse();
         }
-        const { x, y, gap, middleGap, gripX, gripY } = points[0];
+        let { x, y } = points[0];
+        const { gap, middleGap, gripX, gripY } = points[0];
         wrist = points[0].wrist;
         // Anchor on the thumb/middle grip so curling the index finger only zooms.
         // A minimum span keeps small landmark errors from jumping the scale near contact.
@@ -253,6 +254,39 @@ export function createHandPointer() {
             return;
         }
         const now = performance.now();
+        // Curling the index finger can move its tip a button-height before contact.
+        // Capture the last displayed aim as soon as the thumb and index start closing.
+        if (!press && !buttonPinch && armed && hover?.target.matches(actionSelector) &&
+            (hover.openGap - gap > 0.045 || gap < pinchClosed)) {
+            buttonPinch = { x: position.x, y: position.y, target: hover.target, minGap: gap,
+                progressedAt: now, tipX: x, tipY: y };
+        }
+        if (buttonPinch) {
+            const lock = buttonPinch;
+            if (!press?.dragged && clickTarget(hitAt(lock.x, lock.y).element) !== lock.target) {
+                reset(true);
+                return;
+            }
+            const closingFurther = gap < lock.minGap - 0.025;
+            if (closingFurther) {
+                lock.minGap = gap;
+                lock.progressedAt = now;
+            }
+            if (!press && gap >= pinchClosed && (gap > lock.minGap + 0.1 || now - lock.progressedAt > 350)) {
+                // An unfinished pinch should let go when the user resumes pointing.
+                buttonPinch = null;
+                hover.openGap = gap;
+            } else {
+                if (!press || (!press.dragged && closingFurther)) {
+                    lock.tipX = x;
+                    lock.tipY = y;
+                }
+                const dx = x - lock.tipX, dy = y - lock.tipY;
+                const dragging = press && (press.dragged || (gap <= pinchClosed && Math.hypot(dx, dy) > 22));
+                x = dragging ? lock.x + dx : lock.x;
+                y = dragging ? lock.y + dy : lock.y;
+            }
+        }
         if (!position) position = { x, y };
         else {
             const dx = x - position.x, dy = y - position.y;
@@ -267,38 +301,23 @@ export function createHandPointer() {
             }
         }
         lastPointTime = now;
-        let hit = hitAt(position.x, position.y);
+        const hit = hitAt(position.x, position.y);
         if (!hit.element || (press && !press.element.isConnected)) { reset(); return; }
         showCursor(position.x, position.y);
         if (middleGap > 0.48) middleArmed = true;
-        if (gap > pinchOpen) {
-            armed = true;
-            closingTarget = null;
-        } else if (!press && !closingTarget && hover?.target.matches(actionSelector)) {
-            closingTarget = hover;
-        }
-        if (closingTarget && (closingTarget.doc !== hit.doc || !closingTarget.target.isConnected ||
-            Math.hypot(hit.x - closingTarget.x, hit.y - closingTarget.y) > 24 ||
-            clickTarget(hit.doc.elementFromPoint(closingTarget.x, closingTarget.y)) !== closingTarget.target)) {
-            closingTarget = null;
-        }
-        if (!press && middleArmed && middleGap < pinchClosed && gap > pinchOpen) {
+        if (gap > pinchOpen) armed = true;
+        if (!press && !buttonPinch && middleArmed && middleGap < pinchClosed && gap > pinchOpen) {
             const surface = navigationSurface(hit.element);
             if (surface) {
                 grip = { surface, ...capturedPoint(hit.doc, position.x, position.y), span,
                     offsetX: position.x - gripX, offsetY: position.y - gripY };
                 setHover(null);
-                closingTarget = null;
                 closeChoices();
                 transform(grip, position.x, position.y, span, 0.07);
                 return;
             }
         }
         if (!press && armed && gap < pinchClosed) {
-            // Fingers curl toward the thumb at pinch onset. Latch the last hovered
-            // control when the fingertip shifts just outside it during that frame.
-            if (closingTarget) hit = { ...closingTarget, element: closingTarget.target };
-            closingTarget = null;
             const origin = capturedPoint(hit.doc, position.x, position.y);
             press = { ...hit, ...origin, last: origin, target: clickTarget(hit.element), scroll: scrollContainer(hit.element),
                 scene: hit.element.matches('#mode-3d canvas, #gallery-3d canvas'), dragged: false };
@@ -318,7 +337,9 @@ export function createHandPointer() {
         const released = gap > pinchOpen;
         cursor.classList.toggle('pinched', Boolean(press && !released));
         if (!press) {
-            setHover(closingTarget || { ...hit, target: clickTarget(hit.element) });
+            const target = clickTarget(hit.element);
+            const openGap = target === hover?.target ? Math.max(hover.openGap ?? gap, gap) : gap;
+            setHover({ ...hit, target, openGap });
             dispatch(hit.element, 'pointermove', hit, 0);
             dispatch(hit.element, 'mousemove', hit, 0);
             return;
@@ -344,6 +365,7 @@ export function createHandPointer() {
             }
             if (released) {
                 press = null;
+                buttonPinch = null;
                 cursor.classList.remove('paging');
                 tooltip.textContent = '';
                 const app = down.doc.defaultView?.galleryApp;
@@ -356,6 +378,7 @@ export function createHandPointer() {
         }
         if (released) {
             press = null;
+            buttonPinch = null;
             if (down.scene) {
                 const end = !down.dragged && travel <= slop ? down : local;
                 dispatch(down.element, 'pointerup', end, 0);
