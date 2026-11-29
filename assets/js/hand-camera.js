@@ -20,11 +20,15 @@ export async function openHandCamera(track) {
     const maxHeight = caps.height?.max || Math.max(size.height || 0, 4320);
     const maxRate = caps.frameRate?.max || 240;
     const sizes = new Set();
+    const highestRates = new Map();
     let selected = 'auto', rate = 'auto', message = '';
     let busy = false, scanning = false, completed = false, closed = false;
     let automatic;
-    const remember = ({ width, height }) => {
-        if (width && height) sizes.add(width + 'x' + height);
+    const remember = ({ width, height, frameRate }, maximized = false) => {
+        if (!width || !height) return;
+        const size = width + 'x' + height;
+        sizes.add(size);
+        if (maximized && frameRate > 0) highestRates.set(size, frameRate);
     };
     remember(size);
     async function apply(resolution, fps) {
@@ -36,7 +40,7 @@ export async function openHandCamera(track) {
         };
         if (native.resizeMode) constraints.resizeMode = resolution === 'auto' ? native.resizeMode : { ideal: 'none' };
         await track.applyConstraints(constraints);
-        remember(track.getSettings());
+        remember(track.getSettings(), fps === 'auto');
     }
     if (track.applyConstraints) {
         try { await track.applyConstraints({ ...native, width: { ideal: maxWidth }, height: { ideal: maxHeight } }); }
@@ -64,6 +68,8 @@ export async function openHandCamera(track) {
         get message() { return message; }, get busy() { return busy; },
         get scanning() { return scanning; }, get completed() { return completed; },
         get sizes() { return [...sizes].sort((a, b) => pixelCount(b) - pixelCount(a)); },
+        get autoSize() { return automatic.join('x'); },
+        highestRate(size) { return highestRates.get(size === 'auto' ? this.autoSize : size); },
         caps, settings: () => track.getSettings(),
         async choose(resolution, fps, publish) {
             if (busy || scanning || track.readyState !== 'live') return;
@@ -107,6 +113,10 @@ export async function openHandCamera(track) {
                             const mode = await next({ width: { exact: row.width }, height: { max: h, ideal: h } });
                             if (!mode?.height || mode.height > h || mode.width !== row.width) break;
                             remember(mode);
+                            if (!highestRates.has(mode.width + 'x' + mode.height)) {
+                                const fastest = await next({ width: { exact: mode.width }, height: { exact: mode.height }, frameRate: { ideal: maxRate } });
+                                if (fastest) remember(fastest, true);
+                            }
                             consecutiveHeights = mode.height === h ? consecutiveHeights + 1 : 0;
                             h = mode.height - 1;
                             // Some virtual sensors accept every pixel dimension.
@@ -120,7 +130,7 @@ export async function openHandCamera(track) {
                     limited = true;
                     for (const [w, h] of commonResolutions) {
                         if (closed || w > maxWidth || h > maxHeight) continue;
-                        try { await track.applyConstraints({ width: { exact: w }, height: { exact: h } }); remember(track.getSettings() || {}); }
+                        try { await track.applyConstraints({ width: { exact: w }, height: { exact: h }, frameRate: { ideal: maxRate } }); remember(track.getSettings(), true); }
                         catch (e) { if (e.name !== 'OverconstrainedError') throw e; }
                     }
                 }
@@ -145,60 +155,106 @@ export function bindCameraSettings(pane, owner) {
     const fields = document.createElement('fieldset');
     fields.className = 'hand-camera-settings';
     fields.innerHTML = `<legend>Webcam</legend>
-        <label class="setting-row"><span id="webcam-size-label">Resolution</span> <select class="setting-select" aria-labelledby="webcam-size-label" data-size><option value="auto">Highest Available</option></select></label>
-        <div data-custom hidden><label>Width <input type="number" min="1" step="1" required></label>
-            <label>Height <input type="number" min="1" step="1" required></label></div>
-        <label class="setting-row">Frame Rate <input data-fps type="number" min="0.01" step="any" placeholder="Highest Available"></label>
+        <label class="setting-row"><span id="webcam-size-label">Resolution</span>
+            <select class="setting-select" aria-labelledby="webcam-size-label" data-size><option value="auto">Auto</option></select></label>
+        <div data-custom-size hidden>
+            <label class="setting-row">Width (px)<input class="setting-input" type="number" min="1" step="1" required></label>
+            <label class="setting-row">Height (px)<input class="setting-input" type="number" min="1" step="1" required></label></div>
+        <label class="setting-row"><span id="webcam-rate-label">Frame Rate</span>
+            <select class="setting-select" aria-labelledby="webcam-rate-label" data-rate><option value="auto">Auto</option></select></label>
+        <label class="setting-row" data-custom-rate hidden>Custom FPS
+            <input class="setting-input" type="number" min="0.01" step="any" required></label>
+        <div class="setting-row hand-camera-current"><span>Active Webcam</span><output>Off</output></div>
         <button type="button" data-apply>Apply Webcam Settings</button>
-        <p class="rendering-note" data-camera-note></p>`;
+        <p class="rendering-note" role="status" data-camera-note></p>`;
     pane.append(fields);
     const size = fields.querySelector('[data-size]');
-    const custom = fields.querySelector('[data-custom]');
-    const [width, height] = custom.querySelectorAll('input');
-    const fps = fields.querySelector('[data-fps]');
+    const rate = fields.querySelector('[data-rate]');
+    const dimensions = fields.querySelector('[data-custom-size]');
+    const customRate = fields.querySelector('[data-custom-rate]');
+    const [width, height] = dimensions.querySelectorAll('input');
+    const fps = customRate.querySelector('input');
+    const output = fields.querySelector('output');
     const button = fields.querySelector('button');
-    let previous, optionsKey, appliedSize, appliedRate, shown = false;
+    const note = fields.querySelector('[data-camera-note]');
+    let previous, optionsKey, ratesKey, appliedSize, appliedRate, shown = false;
+
+    const formatSize = value => value.replace('x', ' × ');
+    const formatRate = value => Number(value.toFixed(2)) + ' FPS';
     function sync() {
         const camera = owner.portfolioHandControls?.camera;
         fields.disabled = !camera;
-        const note = fields.querySelector('[data-camera-note]');
         if (!camera) {
+            if (previous) {
+                size.replaceChildren(new Option('Auto', 'auto'));
+                rate.replaceChildren(new Option('Auto', 'auto'));
+            }
+            dimensions.hidden = customRate.hidden = true;
             previous = null;
-            optionsKey = null;
-            note.textContent = 'Enable hand tracking to configure the webcam.';
+            optionsKey = ratesKey = null;
+            if (output.textContent !== 'Off') output.textContent = 'Off';
+            const instruction = 'Enable hand tracking to configure the webcam.';
+            if (note.textContent !== instruction) note.textContent = instruction;
             return;
         }
+        const settings = camera.settings();
+        const applied = camera !== previous || camera.selected !== appliedSize || camera.rate !== appliedRate;
         const sizes = camera.sizes;
-        const key = sizes.join();
-        if (camera !== previous || key !== optionsKey) {
-            const value = camera === previous ? size.value : camera.selected;
-            size.replaceChildren(new Option('Highest Available', 'auto'), ...sizes.map(s => new Option(s.replace('x', ' × '), s)), new Option('Custom', 'custom'));
+        const key = [camera.autoSize, ...sizes].join();
+        if (key !== optionsKey || camera !== previous) {
+            const value = applied ? camera.selected : size.value;
+            size.replaceChildren(new Option('Auto · ' + formatSize(camera.autoSize), 'auto'),
+                ...sizes.map(s => new Option(formatSize(s), s)), new Option('Custom…', 'custom'));
             size.value = value;
             optionsKey = key;
         }
-        if (camera !== previous || camera.selected !== appliedSize || camera.rate !== appliedRate) {
+        if (applied) {
             size.value = camera.selected;
-            appliedSize = camera.selected;
-            appliedRate = camera.rate;
-            const settings = camera.settings();
             width.value = settings.width || '';
             height.value = settings.height || '';
-            fps.value = camera.rate === 'auto' ? '' : camera.rate;
-            for (const [input, cap] of [[width, camera.caps.width], [height, camera.caps.height], [fps, camera.caps.frameRate]]) {
+            fps.value = camera.rate === 'auto' ? settings.frameRate || '' : camera.rate;
+            for (const [input, cap] of [[width, camera.caps.width], [height, camera.caps.height]]) {
                 if (cap?.max) input.max = cap.max; else input.removeAttribute('max');
-                input.min = cap?.min || (input === fps ? 0.01 : 1);
+                input.min = cap?.min || 1;
             }
-            previous = camera;
         }
-        custom.hidden = size.value !== 'custom';
+        dimensions.hidden = size.value !== 'custom';
+        const resolution = dimensions.hidden ? size.value : width.value + 'x' + height.value;
+        const fastest = camera.highestRate(resolution);
+        const ceiling = fastest || camera.caps.frameRate?.max;
+        const min = camera.caps.frameRate?.min || 0.01;
+        const rates = [...new Set([10, 15, 24, 25, 30, 48, 50, 60, 90, 120, 144, 240, fastest,
+            Number(camera.rate), settings.frameRate].filter(n => n >= min && (!ceiling || n <= ceiling)))].sort((a, b) => a - b);
+        const rateKey = [fastest, ...rates].join();
+        if (rateKey !== ratesKey || applied) {
+            const value = applied ? String(camera.rate) : rate.value;
+            rate.replaceChildren(new Option(fastest ? 'Auto · ' + formatRate(fastest) : 'Auto · Highest Available', 'auto'),
+                ...rates.map(n => new Option(formatRate(n), String(n))), new Option('Custom…', 'custom'));
+            rate.value = [...rate.options].some(option => option.value === value) ? value : 'auto';
+            ratesKey = rateKey;
+        }
+        fps.min = min;
+        if (ceiling) fps.max = ceiling; else fps.removeAttribute('max');
+        customRate.hidden = rate.value !== 'custom';
+        previous = camera;
+        appliedSize = camera.selected;
+        appliedRate = camera.rate;
+        const activeMode = camera.scanning ? 'Checking Modes…' : [
+            settings.width && settings.height && formatSize(settings.width + 'x' + settings.height),
+            settings.frameRate && formatRate(settings.frameRate),
+        ].filter(Boolean).join(' · ') || 'Unavailable';
+        if (output.textContent !== activeMode) output.textContent = activeMode;
         button.disabled = camera.busy || camera.scanning;
-        note.textContent = camera.scanning ? 'Checking webcam resolutions…' : camera.message;
+        const message = camera.scanning ? 'Checking webcam resolutions…' : camera.message;
+        if (message !== note.textContent) note.textContent = message;
         if (shown && !camera.busy && !camera.completed && !camera.scanning) owner.portfolioHandControls.discoverCamera();
     }
-    size.onchange = () => { custom.hidden = size.value !== 'custom'; };
+    size.onchange = rate.onchange = width.oninput = height.oninput = sync;
     button.onclick = () => {
-        if (!fps.reportValidity() || (!custom.hidden && (!width.reportValidity() || !height.reportValidity()))) return;
-        owner.portfolioHandControls.setCamera(custom.hidden ? size.value : width.value + 'x' + height.value, fps.value || 'auto');
+        if (!customRate.hidden && !fps.reportValidity()) return;
+        if (!dimensions.hidden && (!width.reportValidity() || !height.reportValidity())) return;
+        owner.portfolioHandControls.setCamera(dimensions.hidden ? size.value : width.value + 'x' + height.value,
+            customRate.hidden ? rate.value : fps.value);
     };
     const observer = new IntersectionObserver(([entry]) => { shown = entry.isIntersecting; sync(); });
     observer.observe(fields);

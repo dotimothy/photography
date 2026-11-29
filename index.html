@@ -5588,6 +5588,34 @@
             canvas.style.touchAction = 'none';
             canvas.setAttribute('aria-label', 'Interactive camera');
             canvas.setAttribute('aria-describedby', 'camera-keyboard-help');
+            canvas.addEventListener('portfolio-hand-transform', ({ detail: { dx, dy, scale } }) => {
+                if (!state.is3D || !state.hasExplored || cameraTravel || cameraPhotoBusy) return;
+                const height = canvas.clientHeight;
+                if (!height) return;
+                cameraInteractionUntil = performance.now() + 1200;
+                if (cameraInspection) {
+                    if (scale !== 1) setCameraLensZoom(cameraZoom * scale, true);
+                    const layout = (cameraInspection === 'viewfinder' ? finderCtx : uiCtx)?.cameraPhotoLayout;
+                    if (!layout || (!dx && !dy)) return;
+                    if (layout.live) {
+                        const fov = THREE.MathUtils.degToRad(cameraLiveCamera?.fov || 65);
+                        cameraAim.yaw += dx / height * fov;
+                        cameraAim.pitch = THREE.MathUtils.clamp(cameraAim.pitch + dy / height * fov, -1.35, 1.35);
+                    } else {
+                        setCameraPan(cameraPan.x - dx / canvas.clientWidth * layout.crop, cameraPan.y - dy / height * layout.crop);
+                        updateUI();
+                    }
+                    return;
+                }
+                if (!controls.enabled) return;
+                const offset = camera.position.clone().sub(controls.target);
+                const distance = THREE.MathUtils.clamp(offset.length() / scale, controls.minDistance, controls.maxDistance);
+                const units = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / height;
+                const translation = new THREE.Vector3(-dx * units, dy * units, 0).applyQuaternion(camera.quaternion);
+                controls.target.add(translation);
+                camera.position.copy(controls.target).add(offset.setLength(distance));
+                controls.update();
+            });
             // Capture lens gestures before OrbitControls can dolly the whole scene.
             canvas.addEventListener('wheel', (event) => {
                 if (!state.is3D || !state.hasExplored || cameraTravel || event.ctrlKey || event.metaKey ||

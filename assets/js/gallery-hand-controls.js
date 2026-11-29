@@ -61,6 +61,15 @@ const engineKey = 'portfolioHandEngine';
 const pointerHint = 'Point to aim. Pinch and release to click. Pinch and drag to scroll or rotate.';
 const shortcutHint = 'Swipe to browse. Hold a pinch to open or close.';
 
+const gestureModes = {
+    page: { label: 'Page Controls', hint: pointerHint },
+    pan: { label: 'One-Hand Pan', hint: 'Pinch and drag to pan a scene, gallery or open photo. Release to let go.' },
+    zoom: { label: 'One-Hand Zoom', hint: 'Pinch and move up to zoom in, or down to zoom out. Release to let go.' },
+    two: { label: 'Two-Hand Zoom & Pan', hint: 'Point and click with one hand. Show both hands, then pinch with each. Spread or bring them together to zoom. Move them together to pan.' },
+    shortcuts: { label: 'Album Shortcuts', hint: shortcutHint },
+};
+const modeValues = Object.keys(gestureModes);
+
 function preference(key, choices) {
     try {
         const saved = localStorage.getItem(key);
@@ -87,6 +96,7 @@ function gallerySettingsPane() {
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.textContent = name;
+        if (pane === controls) tab.className = 'hand-controls-tab';
         tab.setAttribute('aria-pressed', String(pane === gallery));
         tab.onclick = () => {
             gallery.hidden = pane !== gallery;
@@ -110,7 +120,7 @@ function bindTrackingSettings(owner) {
         <label class="setting-row"><span class="setting-label">Tracking Engine</span>
             <select class="setting-select" id="hand-tracking-engine"><option value="auto">Auto (GPU First)</option><option>GPU</option><option>CPU</option></select></label>
         <label class="setting-row"><span class="setting-label">Gesture Mode</span>
-            <select class="setting-select" id="hand-tracking-mode"><option value="page">Page Controls</option><option value="shortcuts">Album Shortcuts</option></select></label>
+            <select class="setting-select" id="hand-tracking-mode">${Object.entries(gestureModes).map(([value, option]) => `<option value="${value}">${option.label}</option>`).join('')}</select></label>
         <p class="rendering-note" data-gesture-hint></p>
         <label class="setting-row"><span class="setting-label">Start On Homepage Load</span><input type="checkbox" id="hand-tracking-autostart"></label>`;
     const active = pane.querySelector('#hand-tracking-active');
@@ -125,11 +135,11 @@ function bindTrackingSettings(owner) {
         active.checked = Boolean(tracker?.active);
         const status = tracker?.status || 'Off';
         if (output.textContent !== status) output.textContent = status;
-        pane.querySelector('[data-hand-metrics]').textContent = tracker?.metrics || '';
+        pane.querySelector('[data-hand-metrics]').textContent = tracker?.metrics.split(' · ')[0] || '';
         syncCamera();
         mode.value = tracker?.mode || 'page';
         engine.value = tracker?.engine || 'auto';
-        pane.querySelector('[data-gesture-hint]').textContent = mode.value === 'page' ? pointerHint : shortcutHint;
+        pane.querySelector('[data-gesture-hint]').textContent = gestureModes[mode.value].hint;
     };
     mode.onchange = () => owner.portfolioHandControls?.configure(modeKey, mode.value);
     engine.onchange = () => owner.portfolioHandControls?.configure(engineKey, engine.value);
@@ -200,10 +210,10 @@ function install() {
     let selected = 0;
     const exhibit = document.getElementById('exhibit-iframe');
     const pointer = createHandPointer();
-    let mode = preference(modeKey, ['page', 'shortcuts']);
+    let mode = preference(modeKey, modeValues);
     let engine = preference(engineKey, ['auto', 'GPU', 'CPU']);
     function configure(key, value) {
-        if (key === modeKey && ['page', 'shortcuts'].includes(value)) {
+        if (key === modeKey && modeValues.includes(value)) {
             mode = value;
             pointer.reset();
             cards[selected]?.classList.remove('hand-selected');
@@ -215,7 +225,7 @@ function install() {
     }
     window.addEventListener('storage', event => {
         if (!event.key || event.key === modeKey) {
-            mode = preference(modeKey, ['page', 'shortcuts']);
+            mode = preference(modeKey, modeValues);
             pointer.reset();
             cards[selected]?.classList.remove('hand-selected');
         }
@@ -376,10 +386,11 @@ function install() {
             if (session !== active) return;
             const fileset = await FilesetResolver.forVisionTasks(visionURL + '/wasm');
             if (session !== active) return;
+            let configuredHands = mode === 'two' ? 2 : 1;
             async function useDelegate(delegate) {
                 setStatus(`Loading ${delegate} Hand Tracking…`);
                 const detector = await HandLandmarker.createFromOptions(fileset, {
-                    baseOptions: { modelAssetPath: modelURL, delegate }, runningMode: 'VIDEO', numHands: 1
+                    baseOptions: { modelAssetPath: modelURL, delegate }, runningMode: 'VIDEO', numHands: configuredHands
                 });
                 if (session !== active) { closeDetector(detector); return false; }
                 active.detector = detector;
@@ -405,7 +416,7 @@ function install() {
             try { sessionStorage.setItem(choiceKey, 'on'); } catch { /* Storage is optional. */ }
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
-            hint.textContent = mode === 'page' ? pointerHint : shortcutHint;
+            hint.textContent = gestureModes[mode].hint;
             hint.hidden = false;
             const readGesture = makeGestureReader();
             let lastFrame = -1, frameCount = 0, intervalStart = performance.now();
@@ -441,10 +452,17 @@ function install() {
                     lastFrame = video.currentTime;
                     try {
                         if (configuredEngine !== engine && !await selectEngine()) return;
-                        let points;
+                        let hands;
                         try {
-                            points = active.detector.detectForVideo(video, now).landmarks[0];
+                            const requestedHands = mode === 'two' ? 2 : 1;
+                            if (requestedHands !== configuredHands) {
+                                configuredHands = requestedHands;
+                                await active.detector.setOptions({ numHands: configuredHands });
+                                if (session !== active) return;
+                            }
+                            hands = active.detector.detectForVideo(video, now).landmarks;
                         } catch (error) {
+                            if (session !== active) return;
                             if (configuredEngine !== 'auto' || panel.dataset.delegate !== 'GPU') throw error;
                             console.warn('GPU hand detection failed. Switching to CPU.', error);
                             closeDetector(active.detector);
@@ -461,9 +479,9 @@ function install() {
                             if (previewHeight && canvas.height !== previewHeight) canvas.height = previewHeight;
                             const { width, height } = canvas;
                             ctx.drawImage(video, 0, 0, width, height);
-                            if (points) {
+                            for (const [index, points] of hands.entries()) {
                                 ctx.lineWidth = 2;
-                                ctx.strokeStyle = '#00e5ff';
+                                ctx.strokeStyle = index === 0 ? '#00e5ff' : '#ffb45e';
                                 ctx.beginPath();
                                 for (const { start, end } of HandLandmarker.HAND_CONNECTIONS) {
                                     ctx.moveTo(points[start].x * width, points[start].y * height);
@@ -478,12 +496,13 @@ function install() {
                                 }
                             }
                         }
-                        const text = points ? 'Hand Detected' : 'Show Your Hand';
+                        const points = hands[0];
+                        const text = hands.length > 1 ? 'Two Hands Detected' : points ? 'Hand Detected' : 'Show Your Hand';
                         setStatus(text);
-                        if (mode === 'page') {
+                        if (mode !== 'shortcuts') {
                             readGesture(null, now);
-                            pointer.update(points);
-                            if (hint.textContent !== pointerHint) hint.textContent = pointerHint;
+                            pointer.update(hands, mode);
+                            if (hint.textContent !== gestureModes[mode].hint) hint.textContent = gestureModes[mode].hint;
                             schedule();
                             return;
                         }

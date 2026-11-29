@@ -68,6 +68,10 @@ test('camera enumerates native sizes sharing a width and maximizes fps at the se
     assert.deepEqual(settings, modes[0]);
     await camera.discover(() => {});
     assert.deepEqual(camera.sizes, ['2304x1536', '2304x1296', '1152x864']);
+    assert.equal(camera.autoSize, '2304x1536');
+    assert.equal(camera.highestRate('auto'), 24);
+    assert.equal(camera.highestRate('2304x1296'), 48);
+    assert.equal(camera.highestRate('1152x864'), 120);
     assert.deepEqual(settings, modes[0]);
     await camera.choose('1152x864', 'auto', () => {});
     assert.deepEqual(settings, modes[2]);

@@ -75,6 +75,18 @@ def customize_gallery_app(source, title, has_selects=False):
         label = f"this.images === this.metadata.selects_order ? {selects_label} : {label}"
     source = re.sub(r'const titleText = ".*Gallery Template.*";',
                     lambda _: f'const titleText = {label};', source)
+    # The overlay owns the photo's zoom and pan state, including its bounds.
+    anchor = 'container.isZoomed = () => zoomLevel > 1;'
+    source = source.replace(anchor, anchor + """
+        overlay.addEventListener('portfolio-hand-transform', ({ detail: { x, y, dx, dy, scale } }) => {
+            const rect = overlay.getBoundingClientRect();
+            const next = clamp(zoomLevel * scale, 1, 5);
+            const ratio = next / zoomLevel;
+            pannedX = pannedX * ratio + (x - rect.left - rect.width / 2) * (1 - ratio) + dx;
+            pannedY = pannedY * ratio + (y - rect.top - rect.height / 2) * (1 - ratio) + dy;
+            zoomLevel = next;
+            updateTransform();
+        });""", 1)
     if not has_selects:
         return source
 
@@ -95,7 +107,21 @@ def customize_gallery_app(source, title, has_selects=False):
 
 
 def customize_gallery_view3d(source):
-    """Start the gallery overview closer while keeping the template's zoom limits."""
+    """Fit the portfolio overview and route hand gestures through the gallery camera."""
+    anchor = "this.container.addEventListener('mousedown',"
+    source = source.replace(anchor, """this.container.addEventListener('portfolio-hand-transform', ({ detail: { dx, dy, scale } }) => {
+            if (this.isTransitioning || this.isZoomedIn) return;
+            const position = this.camera.position;
+            if (scale !== 1) handleZoom((position.z / scale - position.z) / (0.5 * this.sensitivity));
+            const units = 2 * position.z * Math.tan(this.camera.fov * Math.PI / 360) / this.container.clientHeight;
+            const limit = this.layout === 'LINE' ? position.z : this.radius;
+            position.x = Math.max(-limit, Math.min(limit, position.x - dx * units));
+            position.y = Math.max(-limit, Math.min(limit, position.y + dy * units));
+        });
+        """ + anchor, 1)
+    # The template normally keeps x/y at zero. Recenter when it frames a new layout.
+    source = re.sub(r'(gsap\.to\(this\.camera\.position, \{\s*)(z: (?:this\.baseDistance|lineDist))',
+                    r'\1x: 0, y: 0, \2', source)
     return re.sub(
         r'this\.baseDistance\s*=\s*this\.getOptimalDistance\(\);',
         'this.baseDistance = this.getOptimalDistance() * 0.82;',

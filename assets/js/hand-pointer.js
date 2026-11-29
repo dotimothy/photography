@@ -1,7 +1,17 @@
+import { navigationSurface, moveSurface } from './hand-navigation.js';
+
 // MediaPipe gives normalized, unmirrored landmarks. Leave a margin around the
 // camera image so every corner of the viewport is reachable with one hand.
 function screenCoordinate(value, size) {
     return Math.max(0, Math.min(size - 1, (value - 0.1) * size / 0.8));
+}
+
+function handPoint(points) {
+    const distance = (a, b) => Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
+    const palm = distance(5, 17);
+    if (palm < 0.035) return null;
+    return { x: screenCoordinate(1 - points[8].x, innerWidth), y: screenCoordinate(points[8].y, innerHeight),
+        gap: distance(4, 8) / palm };
 }
 
 function hitAt(x, y) {
@@ -46,7 +56,7 @@ export function createHandPointer() {
     const cursor = document.createElement('div');
     cursor.className = 'hand-cursor';
     cursor.setAttribute('aria-hidden', 'true');
-    let position, press, choices, armed = false;
+    let position, press, choices, pair, armed = false;
 
     function closeChoices() {
         choices?.remove();
@@ -99,18 +109,58 @@ export function createHandPointer() {
             dispatch(press.element, 'mouseup', press.last, 0);
         }
         cursor.remove();
+        cursor.classList.remove('two-hands', 'pinched');
+        pair = null;
         press = position = null;
         armed = false;
     }
 
-    function update(points) {
-        if (!points) { reset(); return; }
-        const distance = (a, b) => Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y);
-        const palm = distance(5, 17);
-        if (palm < 0.035) { reset(); return; }
-        const gap = distance(4, 8) / palm;
-        const x = screenCoordinate(1 - points[8].x, innerWidth);
-        const y = screenCoordinate(points[8].y, innerHeight);
+    function updatePair(a, b) {
+        if (!pair) {
+            reset(); // A second hand takes ownership before a pending tap can fire.
+            pair = { armed: false, last: null };
+        }
+        const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+        const span = Math.hypot(a.x - b.x, a.y - b.y);
+        const hit = hitAt(x, y);
+        const surface = navigationSurface(hit.element);
+        if (a.gap > 0.43 || b.gap > 0.43) {
+            pair.last = null;
+            pair.armed = true;
+        }
+        const layer = document.querySelector('dialog:modal') || document.fullscreenElement || document.body;
+        if (cursor.parentNode !== layer) layer.append(cursor);
+        cursor.style.left = x + 'px';
+        cursor.style.top = y + 'px';
+        cursor.classList.add('two-hands');
+        if (pair.last && (surface !== pair.last.surface || span < 36)) {
+            pair.last = null;
+            pair.armed = false;
+        }
+        if (!pair.last && pair.armed && a.gap < 0.27 && b.gap < 0.27 && surface && span >= 36) {
+            pair.last = { surface, x: hit.x, y: hit.y, span };
+            pair.armed = false;
+        }
+        const last = pair.last;
+        cursor.classList.toggle('pinched', Boolean(last));
+        if (!last) return;
+        let dx = hit.x - last.x, dy = hit.y - last.y, scale = span / last.span;
+        if (Math.hypot(dx, dy) < 3) dx = dy = 0;
+        if (Math.abs(Math.log(scale)) < 0.018) scale = 1;
+        if (!dx && !dy && scale === 1) return;
+        moveSurface(surface, { x: last.x, y: last.y, dx, dy, scale });
+        last.x += dx;
+        last.y += dy;
+        if (scale !== 1) last.span = span;
+    }
+
+    function update(hands, mode) {
+        const first = hands[0] && handPoint(hands[0]);
+        const second = mode === 'two' && hands[1] && handPoint(hands[1]);
+        if (first && second) { updatePair(first, second); return; }
+        if (pair) reset();
+        if (!first) { reset(); return; }
+        const { x, y, gap } = first;
         position = position ? { x: position.x + (x - position.x) * 0.7, y: position.y + (y - position.y) * 0.7 } : { x, y };
         const hit = hitAt(position.x, position.y);
         if (!hit.element || (press && (hit.doc !== press.doc || !press.element.isConnected))) { reset(); return; }
@@ -125,6 +175,8 @@ export function createHandPointer() {
                 scene: hit.element.matches('#mode-3d canvas, #gallery-3d canvas'), dragged: false };
             if (choices && !choices.contains(hit.element)) closeChoices();
             if (press.target.matches?.('input[type="range"]:enabled')) moveSlider(press.target, hit);
+            if (mode === 'pan' || mode === 'zoom') press.surface = navigationSurface(hit.element);
+            if (press.surface) press.scene = false;
             if (press.scene) {
                 dispatch(press.element, 'pointerdown', hit, 1);
                 dispatch(press.element, 'mousedown', hit, 1);
@@ -150,10 +202,22 @@ export function createHandPointer() {
             if (!down.dragged && clickTarget(hit.element) === down.target && !down.target.matches(':disabled')) {
                 down.target.focus?.({ preventScroll: true });
                 if (down.target.tagName === 'SELECT') openChoices(down.target);
-                else dispatch(down.target, 'click', hit, 0);
+                else {
+                    if (down.surface?.matches('#mode-3d canvas')) {
+                        dispatch(down.element, 'pointerdown', hit, 1);
+                        dispatch(down.element, 'pointerup', hit, 0);
+                    }
+                    dispatch(down.target, 'click', hit, 0);
+                }
             }
         } else if (down.dragged) {
-            if (down.scene) {
+            if (down.surface) {
+                if (navigationSurface(hit.element) !== down.surface) { reset(); return; }
+                const dx = hit.x - down.last.x, dy = hit.y - down.last.y;
+                const motion = mode === 'pan' ? { dx, dy, scale: 1 }
+                    : { dx: 0, dy: 0, scale: Math.exp(-dy * 3 / hit.doc.documentElement.clientHeight) };
+                moveSurface(down.surface, { ...motion, x: down.x, y: down.y });
+            } else if (down.scene) {
                 dispatch(down.element, 'pointermove', hit, 1);
                 dispatch(down.element, 'mousemove', hit, 1);
             } else if (down.target.matches?.('input[type="range"]:enabled')) {

@@ -27,22 +27,26 @@ try {
             export const FilesetResolver = { forVisionTasks() {} };
             export const HandLandmarker = {
                 HAND_CONNECTIONS: [],
-                createFromOptions(fileset, { baseOptions: { delegate } }) {
+                createFromOptions(fileset, { numHands, baseOptions: { delegate } }) {
+                    window.testHandLimit = numHands;
                     window.testDelegates.push(delegate);
                     if (delegate === 'GPU' && window.failGPUInit) throw Error('GPU unavailable');
-                    return { close() {}, detectForVideo() {
+                    return { close() {}, setOptions(options) { window.testHandLimit = options.numHands; }, detectForVideo() {
                         if (delegate === 'GPU' && window.failGPUFrame) throw Error('GPU context lost');
-                        const hand = window.testHand;
-                        if (!hand) return { landmarks: [] };
-                        if (hand.swipe) hand.x = Math.min(0.85, hand.x + 0.085);
-                        const points = Array.from({ length: 21 }, () => ({ x: hand.x, y: 0.5 }));
-                        points[5].x += 0.05; points[17].x -= 0.05;
-                        points[8].x += hand.pinch ? 0.01 : 0.08;
-                        if (hand.tip) {
-                            points[8] = hand.tip;
-                            points[4] = { x: hand.tip.x + (hand.pinch ? 0.01 : 0.08), y: hand.tip.y };
-                        }
-                        return { landmarks: [points] };
+                        const input = window.testHand;
+                        const hands = !input ? [] : Array.isArray(input) ? input : [input];
+                        const landmarks = hands.slice(0, window.testHandLimit).map(hand => {
+                            if (hand.swipe) hand.x = Math.min(0.85, hand.x + 0.085);
+                            const points = Array.from({ length: 21 }, () => ({ x: hand.x, y: 0.5 }));
+                            points[5].x += 0.05; points[17].x -= 0.05;
+                            points[8].x += hand.pinch ? 0.01 : 0.08;
+                            if (hand.tip) {
+                                points[8] = hand.tip;
+                                points[4] = { x: hand.tip.x + (hand.pinch ? 0.01 : 0.08), y: hand.tip.y };
+                            }
+                            return points;
+                        });
+                        return { landmarks };
                     }};
                 }
             };`,
@@ -86,11 +90,19 @@ try {
     await page.getByLabel('Resolution', {exact:true}).scrollIntoViewIfNeeded();
     await page.waitForFunction(() => window.portfolioHandControls.camera.completed);
     await page.getByLabel('Resolution', {exact:true}).selectOption('640x480');
-    await page.getByLabel('Frame Rate', {exact:true}).fill('10');
+    const frameRate = page.getByRole('combobox', { name: 'Frame Rate', exact: true });
+    assert.match(await frameRate.locator('option[value="auto"]').textContent(), /[0-9]+ FPS/);
+    await frameRate.selectOption('10');
     await page.getByRole('button', {name:'Apply Webcam Settings'}).click();
     await page.waitForFunction(() => window.portfolioHandControls.metrics.includes('640 × 480 at 10 FPS'));
     await page.getByLabel('Resolution', {exact:true}).selectOption('auto');
-    await page.getByLabel('Frame Rate', {exact:true}).fill('');
+    assert.match(await page.locator('.hand-camera-current output').textContent(), /640 × 480 · 10 FPS/);
+    await frameRate.selectOption('custom');
+    await page.getByLabel('Custom FPS').fill('12.5');
+    await page.getByRole('button', {name:'Apply Webcam Settings'}).click();
+    await page.waitForFunction(() => window.portfolioHandControls.camera.rate === '12.5');
+    assert.match(await page.locator('.hand-camera-current output').textContent(), /12.5 FPS/);
+    await frameRate.selectOption('auto');
     await page.getByRole('button', {name:'Apply Webcam Settings'}).click();
     await page.getByLabel('Gesture Mode').selectOption('shortcuts');
     await page.locator('#btn-close-settings').click();
@@ -178,6 +190,48 @@ try {
     await point(260, 490, true);
     await page.waitForFunction(() => window.orbitMoved);
     await point(260, 490, false);
+    async function setMode(mode) {
+        await page.locator('#btn-controls-toggle').click();
+        await page.locator('#btn-open-settings').click();
+        await page.getByRole('button', { name: 'Controls', exact: true }).click();
+        await page.getByLabel('Gesture Mode').selectOption(mode);
+        await page.locator('#btn-close-settings').click();
+    }
+    async function pair(x, y, span, pinch, reverse = false) {
+        await page.evaluate(({ x, y, span, pinch, reverse }) => {
+            const hands = [x - span / 2, x + span / 2].map(px => ({ x: 0.5, pinch,
+                tip: { x: 0.9 - px * 0.8 / innerWidth, y: 0.1 + y * 0.8 / innerHeight } }));
+            window.testHand = reverse ? hands.reverse() : hands;
+        }, { x, y, span, pinch, reverse });
+        await page.waitForFunction(pinch => document.querySelector('.hand-cursor.two-hands')?.classList.contains('pinched') === pinch, pinch);
+    }
+    await setMode('pan');
+    const target = await page.evaluate(() => controls.target.toArray());
+    await point(160, 390, false);
+    await point(160, 390, true);
+    await point(220, 390, true);
+    await point(220, 390, false);
+    assert.notDeepEqual(await page.evaluate(() => controls.target.toArray()), target);
+    await setMode('zoom');
+    const distance = () => page.evaluate(() => camera.position.distanceTo(controls.target));
+    const beforeZoom = await distance();
+    await point(180, 420, false);
+    await point(180, 420, true);
+    await point(180, 370, true);
+    await point(180, 370, false);
+    assert.ok(await distance() < beforeZoom);
+    await setMode('two');
+    await pair(180, 330, 90, false);
+    await pair(180, 330, 90, true);
+    const beforePair = await distance();
+    const pairTarget = await page.evaluate(() => controls.target.toArray());
+    await pair(210, 335, 65, true, true);
+    await page.waitForFunction(d => camera.position.distanceTo(controls.target) > d * 1.1, beforePair);
+    assert.notDeepEqual(await page.evaluate(() => controls.target.toArray()), pairTarget);
+    await pair(210, 335, 65, false);
+    assert.equal(await page.evaluate(() => testHandLimit), 2);
+    await setMode('page');
+    await page.waitForFunction(() => testHandLimit === 1);
     await page.evaluate(() => { window.testHand = null; window.handleNav('portfolios/astronomy/index.html', true, true); });
     const galleryMenu = album.locator('#controls-toggle');
     await galleryMenu.waitFor();
@@ -201,6 +255,24 @@ try {
     await pinchControl(album.getByRole('button', { name: 'CPU', exact: true }));
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
     assert.equal(await page.evaluate(() => testStreams.length), 1);
+    await album.getByLabel('Gesture Mode').selectOption('two');
+    await album.locator('#closeSettings').click();
+    await page.evaluate(() => {
+        window.testHand = null;
+        const app = document.querySelector('#exhibit-iframe').contentWindow.galleryApp;
+        if (app.mode !== '2D') app.switchMode('2D');
+        app.selectImage(0, true);
+    });
+    const overlay = album.locator('#full-image-container .input-overlay');
+    await overlay.waitFor();
+    const photo = await overlay.boundingBox();
+    const px = photo.x + photo.width / 2, py = photo.y + photo.height / 2;
+    await pair(px, py, 75, false);
+    await pair(px, py, 75, true);
+    await pair(px + 20, py, 145, true, true);
+    await page.waitForFunction(() => document.querySelector('#exhibit-iframe').contentDocument.querySelector('#full-image-container').isZoomed());
+    await pair(px, py, 145, false);
+    console.log('One-hand pan and zoom and two-hand pinch gestures move the scene and the album photo.');
     console.log('Hand pointing opens controls, scrolls the page and rotates the 3D scene. Album Settings controls the same camera.');
     console.log('GPU is tried first and CPU takes over after GPU startup or frame-processing failure.');
     console.log('Homepage starts tracking, gestures select and open an album, one stream controls photos, and tracking restarts on reload or after backgrounding.');
