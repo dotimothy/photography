@@ -35,13 +35,6 @@ function renderModel(container, model) {
     if (output.textContent !== label) output.textContent = label;
 }
 
-const autoStartKey = 'portfolioHandTrackingAutoStart';
-
-function autoStartEnabled() {
-    try { return localStorage.getItem(autoStartKey) !== 'off'; }
-    catch { return true; }
-}
-
 const engineKey = 'portfolioHandEngine';
 const pointerHint = 'Rest your wrist with your fingers pointing up. Steer with your index finger. Bring your thumb to it to click or drag.';
 const oneHandHint = 'Hold thumb to middle finger. Spread your index finger to zoom in or curl it toward your thumb to zoom out. Shift the pinched fingertips to pan.';
@@ -102,14 +95,12 @@ function bindTrackingSettings(owner) {
                 <dl><div><dt>Tracking Rate</dt><dd data-hand-rate>—</dd></div>
                 <div><dt>Detection Time</dt><dd data-hand-latency>—</dd></div></dl>
             </div>
-            <label class="setting-row"><span class="setting-label">Start On Homepage Load</span><input type="checkbox" id="hand-tracking-autostart"></label>
             <label class="setting-row"><span class="setting-label">Tracking Engine</span>
                 <select class="setting-select" id="hand-tracking-engine"><option value="auto">Auto (GPU First)</option><option>GPU</option><option>CPU</option></select></label>
             <button type="button" data-calibrate>Calibrate Hand Controls</button>
             <p class="rendering-note" data-calibration-status></p>
         </fieldset>`;
     const active = pane.querySelector('#hand-tracking-active');
-    const autoStart = pane.querySelector('#hand-tracking-autostart');
     const output = pane.querySelector('#hand-tracking-status');
     const preview = pane.querySelector('.hand-settings-preview');
     const observer = new IntersectionObserver(([entry]) => {
@@ -147,13 +138,6 @@ function bindTrackingSettings(owner) {
     };
     engine.onchange = () => owner.portfolioHandControls?.setEngine(engine.value);
     active.addEventListener('change', () => owner.portfolioHandControls?.toggle(false));
-    autoStart.checked = autoStartEnabled();
-    autoStart.addEventListener('change', () => {
-        try { localStorage.setItem(autoStartKey, autoStart.checked ? 'on' : 'off'); } catch { /* Storage is optional. */ }
-    });
-    window.addEventListener('storage', event => {
-        if (event.key === autoStartKey || event.key === null) autoStart.checked = autoStartEnabled();
-    });
     function subscribe() {
         owner.addEventListener('portfolio-hand-state', sync);
         observer.observe(preview);
@@ -209,12 +193,7 @@ function install() {
         });
         return;
     }
-    const choiceKey = 'portfolioHandControls';
-    // The homepage starts fresh on each visit. Standalone albums inherit an active session.
-    let pendingStart = Boolean(homeButton) && autoStartEnabled() && !new URLSearchParams(location.search).has('settings');
-    if (!homeButton) {
-        try { pendingStart = sessionStorage.getItem(choiceKey) === 'on'; } catch { /* Storage is optional. */ }
-    }
+    let pendingStart = new URLSearchParams(location.search).get('hands') === '1';
     const pointer = createHandPointer();
     let profile = loadCalibration();
     const calibration = createCalibration(result => {
@@ -304,12 +283,8 @@ function install() {
         window.dispatchEvent(new Event('portfolio-hand-state'));
     }
     function toggle(openPanel = true) {
-        if (session) stopByUser();
+        if (session) stop();
         else { expand(Boolean(openPanel)); start(); }
-    }
-    function stopByUser() {
-        try { sessionStorage.setItem(choiceKey, 'off'); } catch { /* Storage is optional. */ }
-        stop();
     }
     for (const button of buttons) button.addEventListener('click', toggle);
     window.portfolioHandControls = {
@@ -469,7 +444,6 @@ function install() {
                 }
             }
             if (!await selectEngine()) return;
-            try { sessionStorage.setItem(choiceKey, 'on'); } catch { /* Storage is optional. */ }
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
             hint.textContent = pointerHint + ' ' + oneHandHint;
@@ -575,7 +549,7 @@ function install() {
             else stop('Could Not Start Hand Controls', error.message);
         }
     }
-    stopButton.addEventListener('click', stopByUser);
+    stopButton.addEventListener('click', () => stop());
 
     function suspend() {
         if (!session) return;

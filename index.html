@@ -1423,14 +1423,14 @@
 
             <p class="mobile-browse-intro">Photography by Timothy Do. Pick a collection to explore.</p>
             <div class="nav-grid" id="collections" aria-label="Photo collections">
-                <a href="about.html" target="_self" class="nav-card" style="--i: 0">
+                <a href="about.html" target="_self" class="nav-card" style="--i: 0" title="Meet The Photographer">
                     <div class="card-print">
                         <span class="card-photo"><img src="./assets/photographer.jpg" alt="" decoding="async"></span>
                         <span class="card-shine" aria-hidden="true"></span>
                         <div class="card-caption">
 
                             <h3>About</h3>
-                            <span class="card-meta">Meet the Photographer</span>
+                            <span class="card-meta">Meet The Photographer</span>
                         </div>
                     </div>
                 </a>
@@ -5927,6 +5927,9 @@
             const params = new URLSearchParams();
 
             params.set('mode', state.is3D ? '3d' : '2d');
+            if (isInternal && new URLSearchParams(location.search).get('hands') === '1' && window.portfolioHandControls?.active) {
+                params.set('hands', '1');
+            }
             if (state.dataSaver) params.set('datasaver', '1');
             if (state.debugMode) params.set('debug', '1');
             if (state.slideshow) {

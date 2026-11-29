@@ -11,6 +11,8 @@ try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await page.addInitScript(() => {
         const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        localStorage.setItem('portfolioHandTrackingAutoStart', 'on');
+        sessionStorage.setItem('portfolioHandControls', 'on');
         localStorage.setItem('portfolioHandGestureMode', 'shortcuts'); // Older sessions use the unified controls too.
         window.testStreams = [];
         window.testDelegates = [];
@@ -97,7 +99,15 @@ try {
                 }
             };`,
     }));
-    await page.goto(base + '/index.html?mode=2d', { waitUntil: 'domcontentloaded' });
+    async function expectTrackingOff() {
+        await page.waitForFunction(() => !!window.portfolioHandControls);
+        assert.deepEqual(await page.evaluate(() => [portfolioHandControls.active, window.requestedVideo, testModelRequests]), [false, undefined, 0]);
+    }
+    for (const path of ['/index.html?mode=2d', '/about.html?hands=0', '/portfolios/food/index.html']) {
+        await page.goto(base + path, { waitUntil: 'domcontentloaded' });
+        await expectTrackingOff();
+    }
+    await page.goto(base + '/index.html?mode=2d&hands=1', { waitUntil: 'domcontentloaded' });
     const launcher = page.locator('#btn-hand-controls');
     const model = page.locator('[data-hand-settings] .hand-model');
     await launcher.getByText('Downloading Hand Model · 50%').waitFor();
@@ -302,7 +312,7 @@ try {
     await point(cx, cy, false);
     await point(cx, cy, true);
     await point(cx - 40, cy, true);
-    assert.equal(await cue.innerText(), 'Release for next photo');
+    assert.equal(await cue.innerText(), 'Release For Next Photo');
     assert.equal(await photoIndex(), before);
     // The index finger springs back as the pinch opens.
     await point(cx + 30, cy, false);
@@ -310,7 +320,7 @@ try {
     await point(cx, cy, false);
     await point(cx, cy, true);
     await point(cx + 40, cy, true);
-    assert.equal(await cue.innerText(), 'Release for previous photo');
+    assert.equal(await cue.innerText(), 'Release For Previous Photo');
     await point(cx, cy, true);
     assert.equal(await cue.count(), 0);
     await point(cx, cy, false);
@@ -343,8 +353,7 @@ try {
     await pinchControl(launcher);
     await page.getByRole('button', { name: 'Stop Camera', exact: true }).click();
     assert.equal(await page.evaluate(() => testStreams[0].getVideoTracks()[0].readyState), 'ended');
-    // Older builds saved Stop Camera for the entire tab. A fresh home page should try again.
-    await page.evaluate(() => sessionStorage.setItem('portfolioHandControls', 'off'));
+    // Reloading the opt-in URL starts a fresh camera session.
     for (let i = 0; i < 2; i++) {
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.querySelector('.hand-preview')?.dataset.delegate === 'GPU');
@@ -371,25 +380,20 @@ try {
     await page.locator('#btn-open-settings').click();
     await page.getByRole('button', { name: 'Controls', exact: true }).click();
     const tracking = page.getByRole('checkbox', { name: 'Hand Tracking', exact: true });
-    const autoStart = page.getByRole('checkbox', { name: 'Start On Homepage Load' });
     assert.equal(await tracking.isChecked(), false);
     await tracking.check();
     await page.waitForFunction(() => document.getElementById('hand-tracking-status').textContent === 'Show Your Hand · CPU');
     await tracking.uncheck();
     assert.equal(await page.evaluate(() => testStreams.at(-1).getVideoTracks()[0].readyState), 'ended');
     assert.equal(await page.locator('#hand-tracking-status').textContent(), 'Off');
-    await autoStart.uncheck();
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => !!window.portfolioHandControls);
-    assert.equal(await page.evaluate(() => testStreams.length), 0);
-    await page.locator('#btn-controls-toggle').click();
-    await page.locator('#btn-open-settings').click();
-    await page.getByRole('button', { name: 'Controls', exact: true }).click();
-    assert.equal(await autoStart.isChecked(), false);
-    assert.equal(await launcher.getAttribute('data-tracking'), 'off');
-    await autoStart.check();
-    await page.setViewportSize({ width: 390, height: 640 });
     await page.goto(base + '/index.html?mode=2d', { waitUntil: 'domcontentloaded' });
+    await expectTrackingOff();
+    await launcher.click();
+    await page.waitForFunction(() => window.portfolioHandControls.ready);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expectTrackingOff();
+    await page.setViewportSize({ width: 390, height: 640 });
+    await page.goto(base + '/index.html?mode=2d&hands=1', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.portfolioHandControls?.metrics);
     await point(180, 550, false);
     await point(180, 550, true);
@@ -397,7 +401,7 @@ try {
     await page.waitForFunction(() => document.getElementById('mode-2d').scrollTop > 80);
     await point(180, 280, false);
 
-    await page.goto(base + '/index.html?mode=3d', { waitUntil: 'domcontentloaded' });
+    await page.goto(base + '/index.html?mode=3d&hands=1', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.portfolioHandControls?.metrics && controls?.enabled);
     await page.evaluate(() => {
         controls.autoRotate = false;
@@ -517,17 +521,17 @@ try {
         else assert.equal(await cue.count(), 0);
         await point(start.x + dx, start.y + dy, false);
     }
-    await aboutSwipe(album, -65, 2, 'Release for next section');
+    await aboutSwipe(album, -65, 2, 'Release For Next Section');
     assert.equal(await picker.inputValue(), '1');
     await aboutSwipe(album, 0, -75);
     assert.ok(await album.locator('.about-plane:not([inert])').evaluate(el => el.scrollTop > 0));
     assert.equal(await picker.inputValue(), '1');
-    await aboutSwipe(album, 65, 0, 'Release for previous section');
+    await aboutSwipe(album, 65, 0, 'Release For Previous Section');
     assert.equal(await picker.inputValue(), '0');
-    // Direct About URLs inherit an active tracking session on mobile.
-    await page.goto(base + '/about.html?mode=3d', { waitUntil: 'domcontentloaded' });
+    // Direct About URLs can opt into tracking on mobile.
+    await page.goto(base + '/about.html?mode=3d&hands=1', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.portfolioHandControls?.metrics);
-    await aboutSwipe(page, -65, 0, 'Release for next section');
+    await aboutSwipe(page, -65, 0, 'Release For Next Section');
     assert.equal(await page.locator('#about-section-picker').inputValue(), '1');
     assert.equal(await page.evaluate(() => testStreams.length), 1);
     await pinchControl(page.locator('#about-next'));
@@ -573,9 +577,16 @@ try {
     await calibration.getByRole('button', { name: 'Use Default Calibration' }).click();
     assert.equal(await page.evaluate(() => window.portfolioHandControls.calibrated), false);
     for (const path of ['contact.html','linktree.html','license.html','portfolios/food/license.html','portfolios/food/immersive.html']) {
-        await page.goto(base + '/' + path, { waitUntil: 'domcontentloaded' });
+        await page.goto(base + '/' + path + '?hands=1', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => window.portfolioHandControls?.ready);
         assert.equal(await page.evaluate(() => testStreams.length), 1);
+        if (path === 'linktree.html') {
+            const logo = page.getByRole('link', { name: 'TheDoShoots Home' });
+            await logo.scrollIntoViewIfNeeded();
+            const rect = await logo.boundingBox();
+            await point(rect.x + rect.width / 2, rect.y + rect.height / 2, false);
+            assert.equal(await page.locator('.hand-tooltip').innerText(), await logo.getAttribute('title'));
+        }
         if (path === 'contact.html') {
             const prints = page.locator('[data-inquiry="prints"]');
             await pinchControl(prints);
@@ -591,7 +602,7 @@ try {
     console.log('One-hand and two-hand gestures navigate the scene and album photos without changing modes.');
     console.log('Hand pointing opens controls, scrolls the page and rotates the 3D scene. Album Settings controls the same camera.');
     console.log('GPU is tried first and CPU takes over after GPU startup or frame-processing failure.');
-    console.log('Homepage starts tracking, gestures select and open an album, one stream controls photos, and tracking restarts on reload or after backgrounding.');
+    console.log('Plain URLs leave the webcam off. The hands=1 URL and manual controls start tracking.');
 } finally {
     await browser.close();
 }

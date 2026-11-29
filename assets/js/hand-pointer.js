@@ -411,8 +411,8 @@ export function createHandPointer() {
                 if (turn !== down.pageTurn) {
                     down.pageTurn = turn;
                     cursor.classList.toggle('paging', Boolean(turn));
-                    const item = down.aboutCard ? 'section' : 'photo';
-                    tooltip.textContent = turn ? `Release for ${turn < 0 ? 'next' : 'previous'} ${item}` : '';
+                    const item = down.aboutCard ? 'Section' : 'Photo';
+                    tooltip.textContent = turn ? `Release For ${turn < 0 ? 'Next' : 'Previous'} ${item}` : '';
                 }
             }
             if (released) {
