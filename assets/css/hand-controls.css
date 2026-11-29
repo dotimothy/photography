@@ -109,6 +109,14 @@ body:has(> #viewport) > :is(.hand-launcher, .hand-preview) { z-index: 2100; }
     transform: translate(-50%, -50%);
 }
 .hand-cursor.pinched { background: #93f1ff; transform: translate(-50%, -50%) scale(.75); }
+.hand-cursor.dwelling::before {
+    content: '';
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+    background: conic-gradient(#93f1ff var(--hand-dwell), rgba(8, 12, 20, .75) 0);
+    mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 0);
+}
 .hand-settings-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .hand-settings-tabs button { min-height: 44px; }
 .hand-settings-tabs [aria-pressed="true"] { color: #93f1ff; border-bottom: 2px solid currentColor; }
@@ -146,6 +154,8 @@ body:has(> #viewport) > :is(.hand-launcher, .hand-preview) { z-index: 2100; }
 }
 [data-hand-settings] legend { padding: 0 12px 0 0; font-weight: 600; }
 [data-hand-settings] .hand-gestures { grid-column: 1 / -1; }
+.hand-gestures summary { cursor: pointer; padding-block: 12px; }
+.hand-gestures details[open] p + p { margin-top: 10px; }
 .hand-status-line { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: #adbcc7; }
 .hand-status-line [data-hand-metrics] { font-variant-numeric: tabular-nums; }
 [data-hand-settings] :is(.setting-select, .setting-input) {
@@ -256,5 +266,4 @@ body:has(> #viewport) > :is(.hand-launcher, .hand-preview) { z-index: 2100; }
 }
 .hand-tooltip.align-left { left: auto; right: 50%; }
 .hand-tooltip.above { top: auto; bottom: calc(100% + 6px); }
-.hand-tooltip:empty, .hand-cursor.pinched:not(.paging) .hand-tooltip { display: none; }
-.hand-cursor.paging { transform: translate(-50%, -50%); }
+.hand-tooltip:empty, .hand-cursor.pinched .hand-tooltip { display: none; }

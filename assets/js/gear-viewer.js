@@ -429,7 +429,9 @@ async function start() {
         yaw = lenses[id] ? .05 : id === 'samsung' || id === 'pixel' ? -.30 : .38;
         pitch = lenses[id] ? .46 : .24;
         link.href = product.href;
-        stage.setAttribute('aria-label', `${select.selectedOptions[0].textContent} 3D render. Use arrow keys to rotate.`);
+        stage.title = `${select.selectedOptions[0].textContent} · Rotate 3D View`;
+        stage.setAttribute('aria-label', stage.title);
+        stage.setAttribute('aria-description', 'Use the arrow keys to rotate.');
         draw();
     }
 

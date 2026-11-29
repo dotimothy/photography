@@ -36,7 +36,7 @@ function renderModel(container, model) {
 }
 
 const engineKey = 'portfolioHandEngine';
-const pointerHint = 'Rest your wrist with your fingers pointing up. Steer with your index finger. Bring your thumb to it to click or drag.';
+const pointerHint = 'Point at a control for one second to select it. Move away before the ring fills to cancel.';
 const oneHandHint = 'Hold thumb to middle finger. Spread your index finger to zoom in or curl it toward your thumb to zoom out. Shift the pinched fingertips to pan.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
@@ -89,7 +89,7 @@ function bindTrackingSettings(owner) {
                 <label class="setting-row"><span class="setting-label">Hand Tracking</span><input type="checkbox" id="hand-tracking-active" aria-describedby="hand-tracking-status"></label>
                 <div class="hand-status-line"><span id="hand-tracking-status" role="status"></span></div>
             </div>
-            <canvas class="hand-settings-preview" width="320" height="180" role="img" aria-label="Mirrored webcam with detected hand landmarks" hidden></canvas>
+            <canvas class="hand-settings-preview" width="320" height="180" role="img" aria-label="Mirrored Webcam With Detected Hand Landmarks" hidden></canvas>
             ${modelMarkup}
             <div class="hand-speed"><strong>Tracking Performance</strong>
                 <dl><div><dt>Tracking Rate</dt><dd data-hand-rate>—</dd></div>
@@ -110,9 +110,11 @@ function bindTrackingSettings(owner) {
     pane.insertAdjacentHTML('beforeend', `<fieldset class="hand-gestures"><legend>Gestures</legend>
         <button type="button" data-tutorial>One-Hand Tutorial</button>
         <p class="rendering-note">${pointerHint}</p>
-        <p class="rendering-note">On an unzoomed album photo, pinch and slide left for the next photo or right for the previous one. Release when the label appears, or slide back to cancel.</p>
-        <p class="rendering-note">${oneHandHint}</p>
-        <p class="rendering-note">${zoomHint}</p>
+        <p class="rendering-note">Open your hand and sweep left for the next photo or section. Sweep right to go back.</p>
+        <details><summary>Scrolling, Dragging And Zooming</summary>
+            <p class="rendering-note">Point at an empty top or bottom corner to scroll. Pinch your thumb and index finger to drag, or release them for a quick click.</p>
+            <p class="rendering-note">${oneHandHint}</p><p class="rendering-note">${zoomHint}</p>
+        </details>
     </fieldset>`);
     pane.querySelector('[data-tutorial]').onclick = () => owner.portfolioHandControls?.showTutorial();
     const engine = pane.querySelector('#hand-tracking-engine');
@@ -242,7 +244,7 @@ function install() {
     panel.className = 'hand-preview';
     panel.hidden = true;
     panel.setAttribute('aria-label', 'Hand Controls');
-    panel.innerHTML = '<canvas width="320" height="240" aria-label="Mirrored webcam with detected hand landmarks"></canvas><span role="status"></span><span data-hand-metrics></span><small></small><div class="hand-preview-actions"><button type="button" data-tutorial>One-Hand Tutorial</button><button type="button" data-calibrate>Calibrate Hand Controls</button><button type="button" data-stop>Stop Camera</button></div>';
+    panel.innerHTML = '<canvas width="320" height="240" aria-label="Mirrored Webcam With Detected Hand Landmarks"></canvas><span role="status"></span><span data-hand-metrics></span><small></small><div class="hand-preview-actions"><button type="button" data-tutorial>One-Hand Tutorial</button><button type="button" data-calibrate>Calibrate Hand Controls</button><button type="button" data-stop>Stop Camera</button></div>';
     document.body.append(panel);
     panel.querySelector('[role="status"]').insertAdjacentHTML('afterend', modelMarkup);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
@@ -446,7 +448,7 @@ function install() {
             if (!await selectEngine()) return;
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
-            hint.textContent = pointerHint + ' ' + oneHandHint;
+            hint.textContent = 'Point and hold to select. Swipe an open hand left or right to browse. Pinch and drag to move.';
             hint.hidden = false;
             let lastFrame = -1;
             function measure(started) {

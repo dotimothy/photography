@@ -92,6 +92,14 @@ try {
                                     });
                                 }
                             }
+                            if (hand.sweep) {
+                                hand.started ??= performance.now();
+                                const t = performance.now() - hand.started;
+                                // Four open fingers travel with the palm, then the hand returns to rest.
+                                for (const tip of [12, 16, 20]) points[tip].y -= 0.16;
+                                const reach = Math.min(1, Math.max(0, (t - 180) / 280), Math.max(0, (730 - t) / 220));
+                                for (const p of points) p.x += hand.sweep * 0.16 * reach;
+                            }
                             return points;
                         });
                         return { landmarks };
@@ -138,6 +146,12 @@ try {
         await point(x, y, false);
         await point(x, y, true);
         await point(x, y, false);
+    }
+    async function aimAt(locator) {
+        await locator.scrollIntoViewIfNeeded();
+        const rect = await locator.boundingBox();
+        // A relaxed hand that never crosses the pinch thresholds.
+        await pinchSample(rect.x + rect.width / 2, rect.y + rect.height / 2, 0.047);
     }
     async function pinchSample(x, y, thumbOffset) {
         await page.evaluate(({ x, y, thumbOffset }) => {
@@ -187,7 +201,7 @@ try {
     const preview = page.locator('.hand-preview');
     const previewRect = await preview.boundingBox();
     assert.ok(previewRect.width >= 350 && previewRect.x + previewRect.width <= 390);
-    await pinchControl(preview.getByRole('button', { name: 'One-Hand Tutorial' }));
+    await aimAt(preview.getByRole('button', { name: 'One-Hand Tutorial' }));
     const guide = page.getByRole('dialog', { name: 'One-Hand Tutorial' });
     // The test browser requests reduced motion. Playback starts on request.
     await pinchControl(guide.getByRole('button', { name: 'Play Animation' }));
@@ -222,8 +236,9 @@ try {
     }
     await pinchSample(menuX, menuY, 0.08);
     assert.equal(await menu.getAttribute('aria-expanded'), 'true');
-    await pinchControl(page.locator('#btn-open-settings'));
-    await page.locator('[data-tab="rendering"]').click();
+    await aimAt(page.locator('#btn-open-settings'));
+    await page.locator('#settings-overlay.visible').waitFor();
+    await aimAt(page.locator('[data-tab="rendering"]'));
     const slider = page.locator('#render-star-brightness');
     await slider.scrollIntoViewIfNeeded();
     const sliderBox = await slider.boundingBox();
@@ -260,7 +275,8 @@ try {
     await page.locator('[data-hand-settings] [data-calibrate]').click();
     await page.getByRole('dialog', { name: 'Calibrate Hand Controls' }).getByRole('button', { name: 'Cancel' }).click();
     const engine = page.getByLabel('Tracking Engine');
-    await engine.selectOption('CPU');
+    await aimAt(engine);
+    await aimAt(page.locator('.hand-choices').getByRole('button', { name: 'CPU', exact: true }));
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
     await engine.selectOption('GPU');
     await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'GPU');
@@ -301,33 +317,23 @@ try {
     const controls = album.getByRole('button', { name: 'Hand Controls', exact: true, includeHidden: true }).first();
     assert.equal(await controls.getAttribute('aria-pressed'), 'true');
     assert.equal(await album.locator('.hand-preview').count(), 0);
-    await pinchControl(album.locator('#gallery-2d .thumb').first());
+    await aimAt(album.locator('#gallery-2d .thumb').first());
     const firstPhoto = album.locator('#full-image-container .input-overlay');
     await firstPhoto.waitFor();
     const viewer = await firstPhoto.boundingBox();
     const cx = viewer.x + viewer.width / 2, cy = viewer.y + viewer.height / 2;
     const photoIndex = () => page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
     const before = await photoIndex();
-    const cue = page.locator('.hand-cursor.paging .hand-tooltip');
-    await point(cx, cy, false);
-    await point(cx, cy, true);
-    await point(cx - 40, cy, true);
-    assert.equal(await cue.innerText(), 'Release For Next Photo');
-    assert.equal(await photoIndex(), before);
-    // The index finger springs back as the pinch opens.
-    await point(cx + 30, cy, false);
+    async function sweep(x, y, direction) {
+        await point(x, y, false);
+        await page.evaluate(({ x, y, direction }) => {
+            window.testHand = { x: 0.5, cursor: { x, y }, sweep: direction };
+        }, { x, y, direction });
+        await page.waitForFunction(() => performance.now() - window.testHand.started > 1160);
+    }
+    await sweep(cx, cy, 1);
     assert.equal(await photoIndex(), before + 1);
-    await point(cx, cy, false);
-    await point(cx, cy, true);
-    await point(cx + 40, cy, true);
-    assert.equal(await cue.innerText(), 'Release For Previous Photo');
-    await point(cx, cy, true);
-    assert.equal(await cue.count(), 0);
-    await point(cx, cy, false);
-    assert.equal(await photoIndex(), before + 1);
-    await point(cx, cy, true);
-    await point(cx + 40, cy, true);
-    await point(cx, cy, false);
+    await sweep(cx, cy, -1);
     assert.equal(await photoIndex(), before);
     const photoContainer = album.locator('#full-image-container');
     const selectedIndex = await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
@@ -338,8 +344,8 @@ try {
     await point(cx, cy, false);
     await point(cx, cy, true);
     await point(cx - 65, cy, true);
-    assert.equal(await cue.count(), 0);
     await point(cx - 65, cy, false);
+    await sweep(cx, cy, 1);
     assert.equal(await photoIndex(), selectedIndex);
     await point(cx + 12, cy, false);
     await point(cx + 12, cy, false, true);
@@ -403,6 +409,7 @@ try {
 
     await page.goto(base + '/index.html?mode=3d&hands=1', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.portfolioHandControls?.metrics && controls?.enabled);
+    assert.equal(await page.locator('#mode-3d canvas').getAttribute('aria-label'), 'Interactive Camera');
     await page.evaluate(() => {
         controls.autoRotate = false;
         controls.addEventListener('start', () => { window.orbitStarted = true; });
@@ -497,7 +504,7 @@ try {
     const picker = album.locator('#about-section-picker');
     await album.locator('#about-hand-hint').waitFor();
     assert.equal(await album.locator('.hand-launcher').count(), 0);
-    async function aboutSwipe(host, dx, dy, cueText) {
+    async function aboutSwipe(host, dx, dy) {
         const card = host.locator('#about-page.about-3d > .about-plane:not([inert])');
         // Start on card content, clear of its links, selector and gear render.
         const start = await card.evaluate(el => {
@@ -514,24 +521,26 @@ try {
             }
             throw Error('No unobstructed About card content');
         });
+        if (dx) {
+            await sweep(start.x, start.y, -Math.sign(dx));
+            return;
+        }
         await point(start.x, start.y, false);
         await point(start.x, start.y, true);
         await point(start.x + dx, start.y + dy, true);
-        if (cueText) assert.equal(await cue.innerText(), cueText);
-        else assert.equal(await cue.count(), 0);
         await point(start.x + dx, start.y + dy, false);
     }
-    await aboutSwipe(album, -65, 2, 'Release For Next Section');
+    await aboutSwipe(album, -65, 2);
     assert.equal(await picker.inputValue(), '1');
     await aboutSwipe(album, 0, -75);
     assert.ok(await album.locator('.about-plane:not([inert])').evaluate(el => el.scrollTop > 0));
     assert.equal(await picker.inputValue(), '1');
-    await aboutSwipe(album, 65, 0, 'Release For Previous Section');
+    await aboutSwipe(album, 65, 0);
     assert.equal(await picker.inputValue(), '0');
     // Direct About URLs can opt into tracking on mobile.
     await page.goto(base + '/about.html?mode=3d&hands=1', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.portfolioHandControls?.metrics);
-    await aboutSwipe(page, -65, 0, 'Release For Next Section');
+    await aboutSwipe(page, -65, 0);
     assert.equal(await page.locator('#about-section-picker').inputValue(), '1');
     assert.equal(await page.evaluate(() => testStreams.length), 1);
     await pinchControl(page.locator('#about-next'));
@@ -597,6 +606,29 @@ try {
         await guide.waitFor();
         await pinchControl(guide.getByRole('button', { name: 'Close' }));
     }
+    await page.goto(base + '/linktree.html?hands=1');
+    await page.waitForFunction(() => window.portfolioHandControls?.ready);
+    await aimAt(page.getByRole('link', { name: 'TheDoShoots Home' }));
+    await page.waitForURL('**/index.html?hands=1');
+    await page.waitForFunction(() => window.portfolioHandControls?.ready);
+    await page.goto(base + '/index.html?mode=3d&hands=1');
+    await page.waitForFunction(() => window.portfolioHandControls?.ready && controls?.enabled);
+    const dial = await page.evaluate(() => {
+        TWEEN.removeAll();
+        state.rendering.cameraMotion = false;
+        controls.autoRotate = controls.enableDamping = false;
+        controls.target.set(0, 0, 0); camera.position.set(0, 0, -44);
+        controls.update(); renderer.render(scene, camera);
+        const p = cameraControls.get('viewfinder').meshes.at(-1).getWorldPosition(new THREE.Vector3()).project(camera);
+        return { x: (p.x + 1) * innerWidth / 2, y: (1 - p.y) * innerHeight / 2 };
+    });
+    await point(dial.x, dial.y, false);
+    await page.waitForFunction(() => document.querySelector('.hand-tooltip').textContent === 'Viewfinder · Random Photo');
+    await point(dial.x, dial.y, true);
+    await page.waitForTimeout(900); // Longer than the scene's 700 ms mouse-tap limit.
+    await point(dial.x, dial.y, false);
+    await page.waitForFunction(() => cameraInspection === 'viewfinder');
+    console.log('Pointing selects menus, options and embedded photos. A held pinch operates the camera viewfinder.');
     console.log('Personal aim and pinch calibration survives reload and an isolated landmark spike is rejected.');
     console.log('A hover survives pinch jitter, a lost hand cancels the click, and a captured drag continues past the screen edge.');
     console.log('One-hand and two-hand gestures navigate the scene and album photos without changing modes.');

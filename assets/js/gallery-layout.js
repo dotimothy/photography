@@ -42,6 +42,8 @@
     };
     const relabel = (button) => {
         if (button.id === 'portfolio-inspector' || button.classList.contains('portfolio-menu-item')) return;
+        const label = button.getAttribute('aria-label');
+        if (label && label !== titleCase(label)) button.setAttribute('aria-label', titleCase(label));
         if (button.title) {
             const title = titleCase(button.title);
             if (title !== button.title) button.title = title;
@@ -80,7 +82,7 @@
     });
     const adopt = (button) => {
         relabel(button);
-        labelWatcher.observe(button, { attributes: true, attributeFilter: ['title'], childList: true, characterData: true, subtree: true });
+        labelWatcher.observe(button, { attributes: true, attributeFilter: ['title', 'aria-label'], childList: true, characterData: true, subtree: true });
     };
     document.querySelectorAll('button').forEach(adopt);
     // The 3D view adds its shape toggle ("View Sphere") after the photos have loaded.

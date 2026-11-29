@@ -1,10 +1,10 @@
 // Draw the fingertip gesture alongside the result it produces in the portfolio.
 const lessons = [
-    ['Point and select', 'Rest your wrist and point with your index finger. When the button is outlined, touch your thumb to your index finger, then release to click.'],
-    ['Scroll and rotate', 'Keep thumb and index touching as you drag up to scroll down. Use the same drag on the 3D camera or gear model to rotate it. Release to stop.'],
-    ['Turn a page', 'On an unzoomed album photo or a 3D About card, pinch and slide left for next or right for previous. Release when the direction appears. Slide back before releasing to cancel.'],
+    ['Point and select', 'Point at a control for one second. The ring fills and selects it. Move away to cancel. You can also pinch your thumb and index finger, then release to click.'],
+    ['Scroll and rotate', 'Point at an empty bottom corner to scroll down, or a top corner to scroll up. You can also pinch and drag to scroll. Use the same drag on the 3D camera or gear model to rotate it. Release to stop.'],
+    ['Turn a page', 'Open your hand and sweep it sideways across the photo or About card. Swipe left for next or right for previous. Rest your hand before the next swipe.'],
     ['Zoom and pan', 'Touch your thumb to your middle finger and keep them together. Spread your index finger to zoom in, or curl it inward to zoom out. Shift the touching fingertips to pan.'],
-    ['Choose and type', 'Pinch a menu or field to open it. Point and pinch to choose an option or type on the hand keyboard. Pinch Done to apply your text.'],
+    ['Choose and type', 'Point at a menu or field until the ring fills. Select options and keys the same way. Choose Done to apply your text.'],
 ];
 
 function ramp(t, start, end) {
@@ -24,10 +24,10 @@ function draw(canvas, photos, lesson, t) {
     ctx.clearRect(0, 0, 440, 196);
     ctx.fillStyle = '#0a1820';
     ctx.fillRect(0, 0, 440, 196);
-    const touch = ramp(t, .12, .30) - ramp(t, .76, .87);
+    const touch = lesson === 0 || lesson === 2 ? 0 : ramp(t, .12, .30) - ramp(t, .76, .87);
     const move = ramp(t, .35, .66) - ramp(t, .88, 1);
     const zoom = lesson === 3;
-    const dx = lesson === 2 ? -36 * move : zoom ? 13 * move : 0;
+    const dx = zoom ? 13 * move : 0;
     const dy = lesson === 1 ? -26 * move : 0;
     const index = [94 + dx + (zoom ? 26 * move : 0), 49 + dy - (zoom ? 10 * move : 0)];
     const middle = zoom ? [85 + dx, 81] : [120, 46];
@@ -45,7 +45,9 @@ function draw(canvas, photos, lesson, t) {
         ctx.fillStyle = color;
         ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.fill();
     }
-    // Palm, five articulated fingers, and the two contact points.
+    // Move the palm and fingers together for a page turn.
+    ctx.save();
+    if (lesson === 2) ctx.translate(-32 * move, 0);
     const palm = [[96,166],[73,131],[87,111],[108,105],[130,108],[147,119],[130,162]];
     ctx.beginPath();
     palm.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
@@ -66,6 +68,8 @@ function draw(canvas, photos, lesson, t) {
     dot(...thumb, 5, '#ffd38c');
     if (touch > .9) { ctx.beginPath(); ctx.arc(...contact, 9, 0, Math.PI * 2); ctx.strokeStyle = '#ffd38c'; ctx.lineWidth = 2; ctx.stroke(); }
 
+    ctx.restore();
+
     // The second half is a miniature gallery viewport.
     ctx.save();
     ctx.beginPath(); ctx.rect(205, 19, 216, 158); ctx.clip();
@@ -77,14 +81,14 @@ function draw(canvas, photos, lesson, t) {
         ctx.drawImage(img, x + (w-img.naturalWidth*s)/2, y + (h-img.naturalHeight*s)/2, img.naturalWidth*s, img.naturalHeight*s);
         ctx.restore();
     }
-    const turn = lesson === 2 ? ramp(t,.76,.87) : 0;
+    const turn = lesson === 2 ? ramp(t,.46,.66) : 0;
     const scale = zoom ? 1 + .65 * move : 1;
     const scroll = lesson === 1 ? 80 * move : 0;
     photo(photos[0], 205 - 216 * turn - (scale - 1) * 90, 19 - scroll - (scale - 1)*66, 216*scale, 158*scale);
     if (lesson === 1) photo(photos[1], 205, 181 - scroll, 216, 158);
     if (lesson === 2) photo(photos[1], 421 - 216*turn, 19, 216, 158);
     if (lesson === 0) {
-        const selected = t > .77;
+        const selected = t >= .43;
         ctx.fillStyle = selected ? '#8ce6ee' : '#0d1d25';
         ctx.fillRect(257, 80, 112, 38);
         ctx.strokeStyle = t < .09 ? '#536772' : '#8ce6ee'; ctx.lineWidth = 2; ctx.strokeRect(257,80,112,38);
@@ -105,6 +109,11 @@ function draw(canvas, photos, lesson, t) {
     const x = (lesson === 4 ? 286 : 313) + dx * 1.7 - (lesson === 0 ? 74*(1-ramp(t,0,.13)) : 0);
     const y = (lesson === 0 || lesson === 4 ? 114 : 125) + dy * 2;
     dot(x,y,6,touch > .9 ? '#ffd38c' : '#82edff');
+    if (lesson === 0 && t >= .16 && t < .43) {
+        ctx.beginPath();
+        ctx.arc(x, y, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (t - .16) / .27);
+        ctx.strokeStyle = '#82edff'; ctx.lineWidth = 3; ctx.stroke();
+    }
     ctx.restore();
 }
 

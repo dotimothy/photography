@@ -23,7 +23,7 @@ export function createCalibration(onFinish) {
     dialog.className = 'hand-calibration';
     dialog.setAttribute('aria-labelledby', 'hand-calibration-title');
     dialog.innerHTML = `<h2 id="hand-calibration-title">Calibrate Hand Controls</h2>
-        <p role="status"></p><progress max="1" value="0" aria-label="Steady pose"></progress>
+        <p role="status"></p><progress max="1" value="0" aria-label="Steady Pose"></progress>
         <button type="button" data-cancel>Cancel</button>
         <button type="button" data-defaults hidden>Use Default Calibration</button>`;
     const message = dialog.querySelector('p'), progress = dialog.querySelector('progress');

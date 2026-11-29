@@ -214,7 +214,7 @@ export class LocationCard {
     _build() {
         const doc = this.doc;
         const card = el(doc, 'figure', 'vlm-map-card');
-        card.setAttribute('aria-label', 'Photo location');
+        card.setAttribute('aria-label', 'Photo Location');
 
         // The place name sits on the map itself, like a caption on a print.
         const head = el(doc, 'figcaption', 'vlm-map-head');
@@ -285,11 +285,11 @@ export class LocationCard {
         if (this._destroyed) return;
         this.place = place;
         this._placeEl.classList.remove('vlm-map-place-pending');
-        this._placeEl.textContent = place?.label || 'Photo location';
+        this._placeEl.textContent = place?.label || 'Photo Location';
         this._regionEl.textContent = place?.region ?? '';
         this._regionEl.hidden = !place?.region;
         const name = place?.label ? `${place.label}${place.region ? `, ${place.region}` : ''}` : this.coordsText;
-        this._canvas.setAttribute('aria-label', `Interactive map centred on ${name}`);
+        this._canvas.setAttribute('aria-label', `Interactive Map Centred On ${name}`);
         if (this._overlay) {
             this._overlay.placeEl.textContent = this._placeEl.textContent;
             this._overlay.regionEl.textContent = [place?.region, this.coordsText].filter(Boolean).join(' — ');
@@ -354,7 +354,7 @@ export class LocationCard {
         // Inline, the place caption covers the top of the map: sit the pin a little lower.
         if (!expanded) map.panBy([0, -48], { animate: false });
         container.setAttribute('role', 'application');
-        if (!container.hasAttribute('aria-label')) container.setAttribute('aria-label', `Interactive map centred on ${this.coordsText}`);
+        if (!container.hasAttribute('aria-label')) container.setAttribute('aria-label', `Interactive Map Centred On ${this.coordsText}`);
         // Keep the tiles aligned when the panel is resized, docked or expanded.
         const win = this.doc.defaultView ?? window;
         if (win.ResizeObserver) {
@@ -425,7 +425,7 @@ export class LocationCard {
         const overlay = el(doc, 'div', 'vlm-map-overlay');
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-label', 'Photo location map');
+        overlay.setAttribute('aria-label', 'Photo Location Map');
 
         const bar = el(doc, 'div', 'vlm-map-overlay-bar');
         const title = el(doc, 'div', 'vlm-map-overlay-title');

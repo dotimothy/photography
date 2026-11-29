@@ -1,6 +1,7 @@
 import { handKeyboard } from './hand-keyboard.js';
 import { navigationSurface, moveSurface } from './hand-navigation.js';
 import { defaultCalibration } from './hand-calibration.js';
+import { createHandSwipe } from './hand-swipe.js';
 
 function edge(value, size) {
     return Math.max(0, Math.min(size - 1, value));
@@ -51,7 +52,8 @@ function capturedPoint(doc, x, y) {
     return { x, y };
 }
 
-const actionSelector = 'button, a[href], input, textarea, label, select, summary, [role="button"], .toggle-switch, .thumb';
+const actionSelector = 'button, a[href], input, textarea, label, select, summary, [role="button"], [role="tab"], [onclick], .toggle-switch, .thumb';
+const sceneSelector = '#mode-3d canvas, #gallery-3d canvas';
 
 // A single bad frame should neither move the pointer nor close or release a pinch.
 // Match each short history by wrist position because detections can change order.
@@ -108,7 +110,14 @@ export function createHandPointer() {
     let hover = null, buttonPinch = null;
     const styled = new WeakSet([document]);
     let position, lastPointTime, press, choices, pair, grip, wrist, armed = false, middleArmed = false;
-    let history = [], lastSeen = 0, missedFrame = false;
+    let history = [], lastSeen = 0, missedFrame = false, steeringOrigin = null;
+    let dwell = null, lastSelection = null;
+    const swipe = createHandSwipe();
+
+    function cancelDwell() {
+        dwell = null;
+        cursor.classList.remove('dwelling');
+    }
 
     function setHover(next) {
         const previous = hover;
@@ -123,7 +132,16 @@ export function createHandPointer() {
             }
             styled.add(next.doc);
         }
-        if (previous?.target === next?.target) return;
+        const target = next?.target;
+        // Resolve again while hovering: a changing control or camera hot spot
+        // can have a new label without changing its DOM element.
+        const title = target?.closest('[title]')?.getAttribute('title') ||
+            (target && !target.textContent.trim() && target.getAttribute('aria-label')) || '';
+        if (tooltip.textContent !== title) tooltip.textContent = title;
+        if (previous?.target === target) {
+            if (next) next.scroll = previous?.scroll;
+            return;
+        }
         function boundary(from, to, entering) {
             const target = from.target;
             const related = to?.doc === from.doc ? to.target : null;
@@ -138,9 +156,6 @@ export function createHandPointer() {
         }
         if (previous) boundary(previous, next, false);
         if (next) boundary(next, previous, true);
-        const target = next?.target;
-        tooltip.textContent = target?.getAttribute('title') ||
-            (target && !target.textContent.trim() && target.getAttribute('aria-label')) || '';
     }
 
     function closeChoices() {
@@ -191,9 +206,105 @@ export function createHandPointer() {
         input.dispatchEvent(new input.ownerDocument.defaultView.Event('input', { bubbles: true }));
     }
 
+    function pointerDown(hit) {
+        dispatch(hit.element, 'pointerdown', hit, 1);
+        dispatch(hit.element, 'mousedown', hit, 1);
+    }
+
+    function activate(hit, target) {
+        if (!target.isConnected || target.matches(':disabled, [aria-disabled="true"]')) return;
+        cancelDwell();
+        lastSelection = { target, x: position.x, y: position.y };
+        if (choices && !choices.contains(target)) closeChoices();
+        target.focus?.({ preventScroll: true });
+        if (target.tagName === 'SELECT') openChoices(target);
+        else if (target.matches('textarea, input:not([type]), input:is([type="text"], [type="number"], [type="password"], [type="email"], [type="search"], [type="tel"], [type="url"])') && !target.readOnly) {
+            showPopup(handKeyboard(target, closeChoices));
+        } else if (target.matches('input[type="range"]')) {
+            moveSlider(target, hit);
+            target.dispatchEvent(new hit.doc.defaultView.Event('change', { bubbles: true }));
+        } else if (target.matches('#collections a.nav-card[href]') && hit.doc.defaultView.handleNav) {
+            hit.doc.defaultView.handleNav(target.getAttribute('href'), true, true);
+        } else if (target.matches('a[href]:not([download])')) {
+            const href = target.getAttribute('href');
+            const url = new URL(href, target.baseURI);
+            if (url.origin === location.origin && !href.startsWith('#') && /(?:\/|\.html)$/i.test(url.pathname)) {
+                // A standalone portfolio page creates a new tracker. Carry the
+                // visitor's opt-in on this hand-activated navigation only.
+                url.searchParams.set('hands', '1');
+                const originalTarget = target.getAttribute('target');
+                target.setAttribute('href', url.href);
+                if (originalTarget === '_blank') target.setAttribute('target', '_self');
+                try { dispatch(target, 'click', hit, 0); }
+                finally {
+                    target.setAttribute('href', href);
+                    if (originalTarget === '_blank') target.setAttribute('target', originalTarget);
+                }
+            } else dispatch(target, 'click', hit, 0);
+        } else dispatch(target, 'click', hit, 0);
+    }
+
+    function pointToSelect(hit, target, now) {
+        const scene = target.matches(sceneSelector);
+        const { x, y } = position;
+        if (lastSelection && Math.hypot(x - lastSelection.x, y - lastSelection.y) > 22 &&
+            (target !== lastSelection.target || scene || target.matches('input[type="range"]'))) lastSelection = null;
+        if (lastSelection || target.matches(':disabled, [aria-disabled="true"]') || buttonPinch) {
+            cancelDwell();
+            return;
+        }
+        if (!target.matches(actionSelector) && !scene) {
+            const scroll = hover.scroll ??= scrollContainer(target);
+            if (scroll && scroll.scrollHeight > scroll.clientHeight + 1) {
+                const viewport = hit.doc.documentElement.clientHeight;
+                const rect = scroll.getBoundingClientRect();
+                const top = Math.max(0, rect.top);
+                const bottom = scroll === hit.doc.scrollingElement ? viewport : Math.min(viewport, rect.bottom);
+                const band = Math.min(36, (bottom - top) / 6);
+                const atSide = hit.x <= Math.max(0, rect.left) + 24 ||
+                    hit.x >= Math.min(hit.doc.documentElement.clientWidth, rect.right) - 24;
+                const direction = hit.y < top + band && scroll.scrollTop > 0 ? -1 :
+                    hit.y > bottom - band && scroll.scrollTop + scroll.clientHeight < scroll.scrollHeight - 1 ? 1 : 0;
+                if (atSide && direction) {
+                    if (dwell?.target !== scroll || dwell.direction !== direction) {
+                        cursor.classList.remove('dwelling');
+                        dwell = { target: scroll, direction, since: now, last: now };
+                    }
+                    tooltip.textContent = direction > 0 ? 'Scroll Down' : 'Scroll Up';
+                    if (now - dwell.since >= 600) scroll.scrollBy({ top: direction * Math.min(75, now - dwell.last) * 0.45, behavior: 'instant' });
+                    dwell.last = now;
+                    return;
+                }
+            }
+            cancelDwell();
+            return;
+        }
+        if (target.matches('#mode-3d canvas') && target.style.cursor !== 'pointer') {
+            cancelDwell();
+            return;
+        }
+        if (!dwell || dwell.target !== target || (scene && Math.hypot(x - dwell.x, y - dwell.y) > 22)) {
+            dwell = { target, x, y, since: now };
+        }
+        const fraction = Math.min(1, (now - dwell.since) / 1000);
+        cursor.style.setProperty('--hand-dwell', fraction + 'turn');
+        cursor.classList.add('dwelling');
+        if (fraction < 1) return;
+        if (scene) {
+            pointerDown(hit);
+            dispatch(hit.element, 'pointerup', hit, 0);
+            dispatch(hit.element, 'mouseup', hit, 0);
+        }
+        activate(hit, target);
+    }
+
     function reset(keepPopup = false) {
+        swipe.reset();
+        cancelDwell();
+        lastSelection = null;
+        if (!keepPopup) steeringOrigin = null;
         if (!keepPopup) closeChoices();
-        if (press?.pointerDrag && press.doc.defaultView) {
+        if (press?.pointerDrag && !press.deferredDown && press.doc.defaultView) {
             // Cancel the site's tap recognizer and release the scene's drag listeners.
             dispatch(press.element, 'pointercancel', press.last, 0);
             dispatch(press.doc.documentElement, 'pointerup', press.last, 0);
@@ -202,7 +313,7 @@ export function createHandPointer() {
         setHover(null);
         buttonPinch = null;
         cursor.remove();
-        cursor.classList.remove('two-hands', 'transforming', 'pinched', 'paging');
+        cursor.classList.remove('two-hands', 'transforming', 'pinched');
         pair = grip = null;
         history = [];
         missedFrame = false;
@@ -211,6 +322,7 @@ export function createHandPointer() {
     }
 
     function transform(gesture, x, y, span, zoomThreshold) {
+        cancelDwell();
         const local = capturedPoint(gesture.surface.ownerDocument, x, y);
         let dx = local.x - gesture.x, dy = local.y - gesture.y, scale = span / gesture.span;
         if (Math.hypot(dx, dy) < 5) dx = dy = 0;
@@ -260,11 +372,18 @@ export function createHandPointer() {
         const now = performance.now();
         const measured = hands.map(hand => handPoint(hand, aspect, innerWidth, innerHeight, calibration)).filter(Boolean);
         if (!measured.length) {
+            swipe.update(null);
             missedFrame = true;
-            if (now - lastSeen > 220) reset(true);
+            if (now - lastSeen > 220) {
+                reset(true);
+                steeringOrigin = null;
+            }
             return;
         }
         if (missedFrame) {
+            // A missed frame pauses the countdown. Only time spent on the
+            // same visible control with a tracked hand counts toward selection.
+            if (dwell) dwell.since += now - lastSeen;
             // Resume a short dropout only if the same pinch is still visibly held.
             // Seeing an open hand after a gap must never dispatch a release click.
             if (now - lastSeen > 220 || pair || (buttonPinch && !press) ||
@@ -278,6 +397,22 @@ export function createHandPointer() {
         history = filterFrames(measured, history);
         const points = history.map(track => track.filtered);
         const { closed: pinchClosed, open: pinchOpen } = calibration;
+        if (hands.length !== 1 || press || grip || pair || choices || measured[0].gap <= pinchClosed) swipe.update(null);
+        else {
+            const source = hover?.element?.closest('.input-overlay, #about-page.about-3d > .about-plane:not([inert]), #gallery-3d canvas, .camera-inspecting #mode-3d canvas');
+            const surface = source && !hover.element.closest(actionSelector + ', #gear-preview') && !source.parentElement?.isZoomed?.() ? source : null;
+            const turn = swipe.update(hands[0], aspect, surface, now);
+            if (turn?.surface.isConnected && turn.surface.getClientRects().length && !turn.surface.closest('[inert], [hidden]') && !turn.surface.parentElement?.isZoomed?.()) {
+                const doc = turn.surface.ownerDocument;
+                if (turn.surface.matches('.about-plane')) doc.getElementById(turn.next ? 'about-next' : 'about-previous')?.click();
+                else if (turn.surface.matches('#mode-3d canvas')) turn.surface.dispatchEvent(new doc.defaultView.CustomEvent('portfolio-hand-swipe', { detail: turn.next ? 1 : -1 }));
+                else if (turn.next) doc.defaultView.galleryApp?.next();
+                else doc.defaultView.galleryApp?.prev();
+                cancelDwell();
+                buttonPinch = null;
+                return;
+            }
+        }
         if (!grip && points.length === 2 && updatePair(points[0], points[1], pinchClosed, pinchOpen)) return;
         if (pair) reset();
         // MediaPipe can reorder detections. A resting second hand should not steal the pointer.
@@ -286,8 +421,20 @@ export function createHandPointer() {
             if (distance(points[1]) < distance(points[0])) points.reverse();
         }
         let { x, y } = points[0];
-        const { gap, middleGap, gripX, gripY } = points[0];
+        const { gap, middleGap } = points[0];
+        let { gripX, gripY } = points[0];
         wrist = points[0].wrist;
+        if (!steeringOrigin) {
+            // A straight index can project beyond the viewport on first sight.
+            // Start that axis at center, keeping a personal calibration intact.
+            const centerOutside = (value, extent) => calibration === defaultCalibration && (value < 0 || value > extent) ? 0.5 - value / extent : 0;
+            steeringOrigin = { x: wrist.x, y: wrist.y, offsetX: centerOutside(x, innerWidth), offsetY: centerOutside(y, innerHeight) };
+        }
+        // Small hand translations also steer when the fingers hold the same pose.
+        const shiftX = (steeringOrigin.offsetX + (steeringOrigin.x - wrist.x) * 2.5) * innerWidth;
+        const shiftY = (steeringOrigin.offsetY + (wrist.y - steeringOrigin.y) * 2.5) * innerHeight;
+        x += shiftX; y += shiftY;
+        gripX += shiftX; gripY += shiftY;
         // Anchor on the thumb/middle grip so curling the index finger only zooms.
         // A minimum span keeps small landmark errors from jumping the scale near contact.
         const span = Math.max(0.28, gap);
@@ -298,7 +445,9 @@ export function createHandPointer() {
         }
         // Curling the index finger can move its tip a button-height before contact.
         // Capture the last displayed aim as soon as the thumb and index start closing.
-        if (!press && !buttonPinch && armed && hover?.target.matches(actionSelector) &&
+        const hoverTarget = hover?.target;
+        if (!press && !buttonPinch && armed && (hoverTarget?.matches(actionSelector) ||
+            (hoverTarget?.matches(sceneSelector) && hoverTarget.style.cursor === 'pointer')) &&
             (hover.openGap - gap > 0.045 || gap < pinchClosed)) {
             buttonPinch = { x: position.x, y: position.y, target: hover.target, minGap: gap,
                 progressedAt: now, tipX: x, tipY: y };
@@ -361,6 +510,7 @@ export function createHandPointer() {
             }
         }
         if (!press && armed && gap < pinchClosed) {
+            cancelDwell();
             const origin = capturedPoint(hit.doc, position.x, position.y);
             press = { ...hit, ...origin, last: origin, target: clickTarget(hit.element), scroll: scrollContainer(hit.element),
                 pointerDrag: Boolean(hit.element.closest('#mode-3d canvas, #gallery-3d canvas, .vlm-crop-box, .vlm-resize-handle') ||
@@ -369,18 +519,11 @@ export function createHandPointer() {
             if (choices && !choices.contains(hit.element)) closeChoices();
             if (press.target.matches?.('input[type="range"]:enabled')) moveSlider(press.target, hit);
             press.surface = hit.element.closest('.input-overlay, #viewport, #gear-preview');
-            if (!press.target.matches(actionSelector) && !hit.element.closest('#gear-preview')) {
-                press.aboutCard = hit.element.closest('#about-page.about-3d > .about-plane:not([inert])');
-            }
-            if (press.aboutCard || (press.surface?.matches('.input-overlay') && !press.surface.parentElement.isZoomed?.())) {
-                const width = (press.aboutCard || press.surface).clientWidth;
-                press.pageDistance = Math.max(28, Math.min(60, width * 0.08));
-            }
             if (press.surface) press.pointerDrag = false;
-            if (press.pointerDrag) {
-                dispatch(press.element, 'pointerdown', hit, 1);
-                dispatch(press.element, 'mousedown', hit, 1);
-            }
+            // Scene taps have a short time limit. Start their pointer sequence
+            // when a drag actually begins, or at release for a stationary tap.
+            press.deferredDown = press.pointerDrag && hit.element.matches(sceneSelector);
+            if (press.pointerDrag && !press.deferredDown) pointerDown(hit);
         }
         const released = gap > pinchOpen;
         cursor.classList.toggle('pinched', Boolean(press && !released));
@@ -390,47 +533,19 @@ export function createHandPointer() {
             setHover({ ...hit, target, openGap });
             dispatch(hit.element, 'pointermove', hit, 0);
             dispatch(hit.element, 'mousemove', hit, 0);
+            pointToSelect(hit, target, now);
             return;
         }
         const down = press;
         const local = capturedPoint(down.doc, position.x, position.y);
         const travel = Math.hypot(local.x - down.x, local.y - down.y);
-        const slop = down.target.matches(actionSelector) ? 22 : 12;
+        // Closing the pinch often bends the index by about one button height.
+        // Sliders and freely draggable surfaces should still respond immediately.
+        const slop = down.target.matches(actionSelector) && !down.target.matches('input[type="range"]') ? 44 : 12;
         if (!released && travel > slop) down.dragged = true;
-        // A vertical pinch drag scrolls the text inside a long About section.
-        if (down.aboutCard && down.pageDistance && !down.pageTurn && !released &&
-            Math.abs(local.y - down.y) > Math.max(slop, Math.abs(local.x - down.x))) down.pageDistance = 0;
-        if (down.pageDistance && down.dragged) {
-            // Decide while the fingers are together. The fingertip often springs back
-            // across the photo as the hand opens, even after a clear swipe.
-            if (gap <= pinchClosed) {
-                const dx = local.x - down.x, dy = local.y - down.y;
-                const direction = Math.sign(dx);
-                const threshold = direction === down.pageTurn ? down.pageDistance * 0.55 : down.pageDistance;
-                const turn = Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.4 ? direction : 0;
-                if (turn !== down.pageTurn) {
-                    down.pageTurn = turn;
-                    cursor.classList.toggle('paging', Boolean(turn));
-                    const item = down.aboutCard ? 'Section' : 'Photo';
-                    tooltip.textContent = turn ? `Release For ${turn < 0 ? 'Next' : 'Previous'} ${item}` : '';
-                }
-            }
-            if (released) {
-                press = null;
-                buttonPinch = null;
-                cursor.classList.remove('paging');
-                tooltip.textContent = '';
-                if (down.aboutCard) {
-                    if (down.pageTurn && down.aboutCard.matches('#about-page.about-3d > .about-plane:not([inert])')) {
-                        down.doc.getElementById(down.pageTurn < 0 ? 'about-next' : 'about-previous')?.click();
-                    }
-                } else if (!down.surface.parentElement.isZoomed?.()) {
-                    const app = down.doc.defaultView?.galleryApp;
-                    if (down.pageTurn < 0) app?.next();
-                    if (down.pageTurn > 0) app?.prev();
-                }
-            }
-            return;
+        if (down.deferredDown && (released || down.dragged)) {
+            pointerDown(down);
+            down.deferredDown = false;
         }
         if (released) {
             press = null;
@@ -450,13 +565,7 @@ export function createHandPointer() {
             const nearbyRelease = originTarget === down.target && hit.doc === down.doc &&
                 (travel <= slop || down.target.matches(actionSelector));
             if (!down.dragged && (underPointer === down.target || nearbyRelease) && !down.target.matches(':disabled')) {
-                down.target.focus?.({ preventScroll: true });
-                if (down.target.tagName === 'SELECT') openChoices(down.target);
-                else if (down.target.matches('textarea, input:not([type]), input:is([type="text"], [type="number"], [type="password"], [type="email"], [type="search"], [type="tel"], [type="url"])') && !down.target.readOnly) {
-                    showPopup(handKeyboard(down.target, closeChoices));
-                } else if (down.target.matches('#collections a.nav-card[href]') && down.doc.defaultView.handleNav) {
-                    down.doc.defaultView.handleNav(down.target.getAttribute('href'), true, true);
-                } else dispatch(down.target, 'click', hit, 0);
+                activate(down, down.target);
             }
         } else if (down.dragged) {
             if (down.surface) {

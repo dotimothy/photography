@@ -1636,7 +1636,7 @@
 
     <!-- TOP LEFT while at the camera: the one way back out. It also works mid-flight. -->
     <button type="button" class="camera-key mobile-step-back mobile-camera-exit" onclick="leaveCameraInspection(true)"><span aria-hidden="true">&#8592;</span><span class="camera-key-label">Exit Camera View</span></button>
-    <p id="camera-keyboard-help" class="camera-screen-reader">Interactive camera. Keyboard: B opens the rear camera screen, V looks through the viewfinder, Enter or Space presses the shutter, which opens the live space view and then captures it, left and right arrows browse photos, C lists the full galleries, M or H returns to the camera home screen, L opens the live space view, I inspects the photo when AI is enabled, S opens the camera menu, Z cycles the lens from 18 to 300 millimeters, D toggles star drift, and Escape leaves the camera view. Shift plus arrow keys pans a zoomed photo or aims the live view; Home recenters. Pictures from each collection orbit the camera. Press 1 to 5, or use the collections list beside the camera, to bring a collection forward; there, left and right arrows choose a photograph, Enter or Space opens it in its gallery, and Escape returns to the camera. Mouse: click a control on the camera or a button on its screen, scroll over the lens or a display to zoom, drag a zoomed photo to pan, or use its overview map. Touch: tap the camera screen to bring the camera to you, then use the keys on its screen. Pinch to zoom, double-tap to zoom in or reset, swipe an unzoomed photo to browse, and drag the live view to aim. Exit Camera View is at the top left whenever you are at the camera. Use the top navigation for Galleries, About and Contact. Open More or Menu for AI Inspector, Sound, Fullscreen, Reset View and Settings. Escape closes the menu.</p>
+    <p id="camera-keyboard-help" class="camera-screen-reader">Interactive Camera. Keyboard: B opens the rear camera screen, V looks through the viewfinder, Enter or Space presses the shutter, which opens the live space view and then captures it, left and right arrows browse photos, C lists the full galleries, M or H returns to the camera home screen, L opens the live space view, I inspects the photo when AI is enabled, S opens the camera menu, Z cycles the lens from 18 to 300 millimeters, D toggles star drift, and Escape leaves the camera view. Shift plus arrow keys pans a zoomed photo or aims the live view; Home recenters. Pictures from each collection orbit the camera. Press 1 to 5, or use the collections list beside the camera, to bring a collection forward; there, left and right arrows choose a photograph, Enter or Space opens it in its gallery, and Escape returns to the camera. Mouse: click a control on the camera or a button on its screen, scroll over the lens or a display to zoom, drag a zoomed photo to pan, or use its overview map. Touch: tap the camera screen to bring the camera to you, then use the keys on its screen. Pinch to zoom, double-tap to zoom in or reset, swipe an unzoomed photo to browse, and drag the live view to aim. Exit Camera View is at the top left whenever you are at the camera. Use the top navigation for Galleries, About and Contact. Open More or Menu for AI Inspector, Sound, Fullscreen, Reset View and Settings. Escape closes the menu.</p>
     <p id="camera-action-status" class="camera-screen-reader" role="status"></p>
 
     <!-- SETTINGS MODAL -->
@@ -1804,7 +1804,7 @@
                             <span class="vlm-voice-search-icon">&#128269;</span>
                             <input type="text" id="vlm-model-filter" placeholder="Search models, size, or backend…"
                                 autocomplete="off" spellcheck="false" aria-label="Search local models">
-                            <button id="vlm-model-filter-clear" title="Clear" aria-label="Clear search">&#10005;</button>
+                            <button id="vlm-model-filter-clear" title="Clear" aria-label="Clear Search">&#10005;</button>
                         </div>
                         <div id="vlm-model-list" role="list" aria-live="polite"></div>
                         <!-- Hidden compat select — kept so existing code reading select-vlm-model.value still works -->
@@ -4123,7 +4123,7 @@
             rounded(2.85, 1.65, 0.72, 0.35, 0.16, blackMat, 0, 4.97, -2.18);
             rounded(1.92, 0.94, 0.12, 0.18, 0.04, metalMat, 0, 5.02, -2.57);
             rounded(1.64, 0.7, 0.08, 0.16, 0.025, blackMat, 0, 5.02, -2.65);
-            registerCameraControl('viewfinder', 'Viewfinder · Random photo', camGroup.children.slice(viewfinderStart));
+            registerCameraControl('viewfinder', 'Viewfinder · Random Photo', camGroup.children.slice(viewfinderStart));
             rounded(1.48, 0.14, 1.7, 0.06, 0.035, blackMat, 0, 6.33, -0.15);
             for (const x of [-0.67, 0.67])
                 rounded(0.12, 0.12, 1.55, 0.025, 0.025, metalMat, x, 6.43, -0.15);
@@ -4156,17 +4156,17 @@
             };
             const modeDialStart = camGroup.children.length;
             dial(-4.15, 4.97, -0.6, 0.91);
-            registerCameraControl('collection', 'Mode dial · Next collection', camGroup.children.slice(modeDialStart));
+            registerCameraControl('collection', 'Mode Dial · Next Collection', camGroup.children.slice(modeDialStart));
             const zoomDialStart = camGroup.children.length;
             dial(4.65, 4.92, -0.1, 0.83);
-            registerCameraControl('zoom', '18–300mm zoom · Tap to adjust', camGroup.children.slice(zoomDialStart));
+            registerCameraControl('zoom', '18–300mm Zoom · Tap To Adjust', camGroup.children.slice(zoomDialStart));
             const shutterShelf = rounded(2.18, 0.48, 2.35, 0.46, 0.13, shellMat, -6.45, 4.63, 1.66);
             shutterShelf.rotation.x = -0.16;
-            registerCameraControl('shutter', 'Shutter · Capture a photo', [
+            registerCameraControl('shutter', 'Shutter · Capture A Photo', [
                 cylinder(0.66, 0.2, blackMat, -6.45, 4.98, 1.96),
                 cylinder(0.49, 0.16, metalMat, -6.45, 5.12, 1.96)
             ]);
-            registerCameraControl('custom', 'Star drift · Toggle background star movement', [
+            registerCameraControl('custom', 'Star Drift · Toggle Background Star Movement', [
                 cylinder(0.44, 0.24, blackMat, -5.1, 4.99, 0.9)
             ]);
 
@@ -4192,13 +4192,13 @@
             cylinder(3.48, 1.0, blackMat, 0.3, -0.35, 3.88, true);
             for (let i = 0; i < 8; i++) ring(3.47, 0.035, shellMat, 0.3, -0.35, 3.46 + i * 0.12);
             rounded(0.12, 0.07, 0.65, 0.025, 0.015, metalMat, 0.3, 3.16, 3.88);
-            registerCameraControl('zoom', 'Zoom ring', camGroup.children.slice(zoomRingStart));
+            registerCameraControl('zoom', 'Zoom Ring', camGroup.children.slice(zoomRingStart));
             cameraControls.get('zoom').parts.at(-1).axis = 'z';
             // The inner sleeve remains nested inside the fixed barrel at every focal length.
             const lensMiddleStart = camGroup.children.length;
             cylinder(3.22, 4.8, shellMat, 0.3, -0.35, 3.0, true);
             ring(3.2, 0.045, blackMat, 0.3, -0.35, 5.35);
-            registerCameraControl('zoom', 'Zoom sleeve', camGroup.children.slice(lensMiddleStart));
+            registerCameraControl('zoom', 'Zoom Sleeve', camGroup.children.slice(lensMiddleStart));
             Object.assign(cameraControls.get('zoom').parts.at(-1), { axis: 'z', extends: 3.4 });
             const lensFrontStart = camGroup.children.length;
             cylinder(2.98, 4.8, shellMat, 0.3, -0.35, 3.0, true);
@@ -4214,7 +4214,7 @@
             camGroup.add(glass);
             ring(2.69, 0.028, blackMat, 0.3, -0.35, 5.575);
             ring(1.91, 0.022, blackMat, 0.3, -0.35, 5.58);
-            registerCameraControl('zoom', 'Zoom lens', camGroup.children.slice(lensFrontStart));
+            registerCameraControl('zoom', 'Zoom Lens', camGroup.children.slice(lensFrontStart));
             Object.assign(cameraControls.get('zoom').parts.at(-1), { axis: 'z', extends: 6.8 });
 
             // Small strap eyes and the rear thumb rest make the body read from the sides too.
@@ -4228,17 +4228,17 @@
             rearWheel.rotation.x = -Math.PI / 2;
             ring(0.52, 0.055, shellMat, -6.1, -0.62, -2.16);
             cylinder(0.24, 0.12, metalMat, -6.1, -0.62, -2.18, true);
-            registerCameraControl('collection', 'Rear wheel · Next collection', camGroup.children.slice(wheelStart));
-            registerCameraControl('menu', 'Home button · Collection index', [
+            registerCameraControl('collection', 'Rear Wheel · Next Collection', camGroup.children.slice(wheelStart));
+            registerCameraControl('menu', 'Home Button · Collection Index', [
                 cylinder(0.22, 0.16, blackMat, -6.1, 1.02, -2.08, true)
             ]);
-            registerCameraControl('playback', 'Playback button · Last photo', [
+            registerCameraControl('playback', 'Playback Button · Last Photo', [
                 cylinder(0.22, 0.16, blackMat, -6.1, -2.32, -2.08, true)
             ]);
-            registerCameraControl('settings', 'Settings · Camera menu', [
+            registerCameraControl('settings', 'Settings · Camera Menu', [
                 rounded(2.2, 0.66, 0.34, 0.14, 0.05, blackMat, 4.3, 3.98, -2.04)
             ]);
-            registerCameraControl('custom', 'Star drift', [
+            registerCameraControl('custom', 'Star Drift', [
                 rounded(2.5, 0.92, 0.34, 0.16, 0.05, blackMat, -3.9, 3.98, -2.04)
             ]);
 
@@ -4579,7 +4579,10 @@
                 cameraMessage = control ? control.label.toUpperCase() : '';
                 updateUI();
             }
-            if (renderer) renderer.domElement.style.cursor = control ? 'pointer' : '';
+            if (renderer) {
+                renderer.domElement.style.cursor = control ? 'pointer' : '';
+                renderer.domElement.title = control?.label || 'Interactive Camera';
+            }
         }
 
         function selectCameraCollection(index) {
@@ -5043,8 +5046,8 @@
             let viewer = document.getElementById('camera-capture-viewer');
             if (!viewer) {
                 viewer = document.createElement('dialog'); viewer.id = 'camera-capture-viewer';
-                viewer.setAttribute('aria-label', 'Captured space picture');
-                viewer.innerHTML = '<div class="capture-toolbar"><button type="button" data-close>Back to Camera</button><button type="button" data-live>New Shot</button><button type="button" data-tab>Open in New Tab</button><a data-save>Save Photo</a></div><div class="capture-image-wrap"><img alt="Captured view of the virtual stars and asteroids"></div><div class="capture-toolbar"><button type="button" data-previous>Previous Shot</button><span data-count role="status"></span><button type="button" data-next>Next Shot</button></div>';
+                viewer.setAttribute('aria-label', 'Captured Space Picture');
+                viewer.innerHTML = '<div class="capture-toolbar"><button type="button" data-close>Back To Camera</button><button type="button" data-live>New Shot</button><button type="button" data-tab>Open In New Tab</button><a data-save>Save Photo</a></div><div class="capture-image-wrap"><img alt="Captured view of the virtual stars and asteroids"></div><div class="capture-toolbar"><button type="button" data-previous>Previous Shot</button><span data-count role="status"></span><button type="button" data-next>Next Shot</button></div>';
                 document.body.appendChild(viewer);
                 viewer.querySelector('[data-close]').onclick = () => viewer.close();
                 viewer.querySelector('[data-live]').onclick = () => { viewer.close(); setCameraSource('space'); };
@@ -5520,6 +5523,7 @@
                 // Touch: from the orbiting view the screen is one large target that brings the camera
                 // to the visitor. Its keys are thumb-sized once they are there.
                 if (cameraTouch.matches && !cameraInspection) {
+                    renderer.domElement.style.cursor = 'pointer';
                     if (isClick) { cameraHaptic(); sfx.click(); focusCameraDisplay('screen'); }
                     return;
                 }
@@ -5586,8 +5590,13 @@
             canvas.tabIndex = 0;
             // Own touch gestures even while OrbitControls is disabled for a close-up.
             canvas.style.touchAction = 'none';
-            canvas.setAttribute('aria-label', 'Interactive camera');
+            canvas.setAttribute('aria-label', 'Interactive Camera');
+            canvas.title = 'Interactive Camera';
             canvas.setAttribute('aria-describedby', 'camera-keyboard-help');
+            canvas.addEventListener('portfolio-hand-swipe', ({ detail }) => {
+                const layout = (cameraInspection === 'viewfinder' ? finderCtx : uiCtx)?.cameraPhotoLayout;
+                if (cameraInspection && cameraDisplay === 'photo' && !cameraLiveView && layout?.crop >= 1) browseCameraPhoto(detail);
+            });
             canvas.addEventListener('portfolio-hand-transform', ({ detail: { dx, dy, scale } }) => {
                 if (!state.is3D || !state.hasExplored || cameraTravel || cameraPhotoBusy) return;
                 const height = canvas.clientHeight;

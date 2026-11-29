@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handPoint } from '../assets/js/hand-pointer.js';
+import { createHandSwipe } from '../assets/js/hand-swipe.js';
+
+test('an open palm turns once per horizontal sweep and ignores its return, vertical movement and finger-only motion', () => {
+    const swipe = createHandSwipe();
+    const surface = {};
+    function sample(x, y, now, open = true, fingertipShift = 0) {
+        const hand = Array.from({ length: 21 }, () => ({ x, y }));
+        hand[5].x += 0.05; hand[17].x -= 0.05;
+        for (const tip of [8, 12, 16, 20]) hand[tip].y -= open ? 0.15 : 0.01;
+        hand[8].x += fingertipShift;
+        return swipe.update(hand, 1, surface, now);
+    }
+    assert.equal(sample(0.4, 0.5, 0), undefined);
+    assert.equal(sample(0.46, 0.5, 100), undefined);
+    assert.deepEqual(sample(0.54, 0.5, 200), { surface, next: true });
+    for (const [x, t] of [[0.46, 300], [0.4, 400], [0.4, 800], [0.4, 900], [0.34, 1000]]) assert.equal(sample(x, 0.5, t), undefined);
+    assert.deepEqual(sample(0.26, 0.5, 1100), { surface, next: false });
+    for (const motion of ['vertical', 'finger', 'closed']) {
+        swipe.reset();
+        for (const step of [0, 1, 2, 3]) {
+            const distance = step * 0.06;
+            assert.equal(sample(0.4 + (motion === 'closed' ? distance : 0), 0.5 + (motion === 'vertical' ? distance : 0),
+                step * 90, motion !== 'closed', motion === 'finger' ? distance : 0), undefined);
+        }
+    }
+});
 import { readHandModel } from '../assets/js/hand-model.js';
 
 test('hand model reports received bytes with and without a known size', async () => {
