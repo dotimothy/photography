@@ -37,8 +37,12 @@ export async function inspectCameraImage({ imageSrc, prompt, settings, signal, o
             onStatus(error.cameraStatus);
             throw error;
         }
-        if (manager._mode === 'api' || (manager._modelId && manager._modelId !== settings.model)) manager.restart(settings.model);
-        else manager.init(settings.model);
+        manager.selectModel(settings.model);
+        if (!manager.isLoading && !manager.isReady) {
+            const message = 'Load A Model In Settings';
+            onStatus(message);
+            throw Object.assign(new Error(message), { cameraStatus: message });
+        }
     }
 
     onStatus('Loading inspector…');

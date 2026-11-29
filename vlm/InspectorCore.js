@@ -156,7 +156,8 @@ export class ModelGate {
      *   'checking'       waiting for the first status() answer
      *   'not-downloaded' explain the one-time download, offer "Open AI Settings"
      *   'downloading'    progress from the event
-     *   'loading'        downloaded; the runtime is starting the model
+     *   'downloaded'     offer to load the stored model
+     *   'loading'        the runtime is starting the model
      *   'error'          message from the event
      */
     get view() {
@@ -164,7 +165,6 @@ export class ModelGate {
         switch (this._state) {
             case 'ready': return 'none';
             case 'unknown': return 'checking';
-            case 'downloaded': return 'loading';
             default: return this._state;
         }
     }
@@ -237,7 +237,7 @@ export class ModelGate {
             const manager = this._getManager();
             if (manager?.isReady) this._state = 'ready';
             else if (manager?.isLoading) this._state = 'loading';
-            else if (this._state !== 'loading' && this._state !== 'error') this._state = 'downloaded';
+            else if (this._state !== 'error') this._state = 'downloaded';
         }
         this._onChange(this);
         return this.view;

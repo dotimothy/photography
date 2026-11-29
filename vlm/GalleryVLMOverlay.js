@@ -2181,7 +2181,7 @@ class GalleryVLMOverlay {
         // when .iframe-container does, so the gallery's `width: 100%` fills
         // the already-narrower iframe naturally.)
 
-        // Gallery is open — show button and kick off model loading,
+        // Gallery is open — show the inspector and apply its backend,
         // but only if VLM is enabled in settings (default: enabled).
         const settings = window.VLM_SETTINGS ?? {};
         if (settings.enabled === false) return;
@@ -2200,10 +2200,7 @@ class GalleryVLMOverlay {
                 settings.apiModel,
             );
         } else {
-            const modelId = settings.model ?? 'HuggingFaceTB/SmolVLM-256M-Instruct';
-            // manager.init() is idempotent: only the very first call spawns the Worker
-            this.manager.init(modelId);
-            if (window.VLM_SETTINGS) window.VLM_SETTINGS._workerStarted = true;
+            this.manager.selectModel(settings.model);
         }
 
         // On the very first gallery open, auto-open the panel and push the container left
@@ -2799,7 +2796,7 @@ class GalleryVLMOverlay {
 
     async _runModelCommand(command) {
         if (command === 'help') {
-            return '/load loads the selected model into memory. /unload frees its memory and keeps its files. The next question can load it again.';
+            return '/load loads the selected model into memory. /unload frees its memory and keeps its files. Use /load to load it again.';
         }
 
         const settings = window.VLM_SETTINGS ?? {};
@@ -2827,11 +2824,11 @@ class GalleryVLMOverlay {
             return 'The model is already out of memory.';
         }
 
-        if (this.manager.isReady && !this.manager.isSuspended && !this.manager.isLoading) {
+        if (this.manager.isReady && this.manager._modelId === this._gate.modelId) {
             return 'The selected model is already loaded.';
         }
         const started = await this.manager.load(this._gate.modelId ?? undefined);
-        if (started) return this.manager.isLoading ? 'Loading the selected model from browser storage…' : 'The selected model is loaded.';
+        if (started) return 'The selected model is loaded.';
         await this._gate.refresh();
         return this._gate.state === 'not-downloaded'
             ? 'Download the selected model in AI Settings first.'
@@ -3129,25 +3126,12 @@ class GalleryVLMOverlay {
     _bindModelEvents() {
         const { signal } = this._lifecycle;
         window.addEventListener('vlm-model-state', (event) => {
-            const before = this._gate.state;
-            if (!this._gate.handleEvent(event.detail)) return;
-            // The download just finished while the panel is in use: start the model.
-            if (this._gate.state === 'downloaded' && before !== 'downloaded') this._startDownloadedModel();
+            this._gate.handleEvent(event.detail);
         }, { signal });
         // Coming back from the settings page (including from the back/forward cache).
         window.addEventListener('pageshow', () => {
             if (this._panel.classList.contains('vlm-open')) this._gate.refresh();
         }, { signal, passive: true });
-    }
-
-    /** init()/restart() never download under the contract, so this only loads what is already stored. */
-    _startDownloadedModel() {
-        if (!this._gate.applies || !this._panel.classList.contains('vlm-open')) return;
-        if (this.manager.isReady || this.manager.isLoading) return;
-        try {
-            if (this.manager._worker) this.manager.restart(this._gate.modelId);
-            else this.manager.init(this._gate.modelId);
-        } catch (_) { /* the runtime reports failures through 'vlm-model-state' */ }
     }
 
     _syncModelLabel() {
@@ -3200,10 +3184,19 @@ class GalleryVLMOverlay {
                     body.textContent = `${model.name} runs entirely in your browser, so its files${model.size ? ` (${model.size})` : ''} have to be downloaded once before it can answer. Nothing is downloaded until you start it in AI Settings.`;
                     settingsBtn.classList.add('vlm-btn-primary');
                     actions.appendChild(settingsBtn);
+                } else if (view === 'downloaded') {
+                    title.textContent = `${model.name} is downloaded`;
+                    body.textContent = 'Load the model into memory to ask about a photo.';
+                    const loadBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'vlm-btn vlm-btn-primary', textContent: 'Load Model' });
+                    loadBtn.addEventListener('click', () => {
+                        // The manager publishes load errors to this notice.
+                        this.manager.load(this._gate.modelId).catch(() => {});
+                    });
+                    actions.appendChild(loadBtn);
                 } else if (view === 'downloading' || view === 'loading') {
                     title.textContent = view === 'downloading' ? `Downloading ${model.name}` : `Starting ${model.name}`;
                     body.textContent = view === 'downloading'
-                        ? 'You can keep browsing while this finishes. The assistant is ready as soon as the download completes.'
+                        ? 'Once the download finishes, choose Load Model to start the inspector.'
                         : 'The model is loading from this browser\'s storage. The first answer can take a little longer.';
                     const meter = Object.assign(document.createElement('div'), { className: 'vlm-meter' });
                     meter.innerHTML = '<div class="vlm-meter-track"><div class="vlm-meter-fill"></div></div><div class="vlm-meter-text"><span class="vlm-meter-amount"></span><span class="vlm-meter-pct"></span></div>';
@@ -3246,6 +3239,8 @@ class GalleryVLMOverlay {
             this._setStatus('error', 'Could not start');
         } else if (view === 'not-downloaded') {
             this._setStatus('idle', 'Model not downloaded');
+        } else if (view === 'downloaded') {
+            this._setStatus('idle', 'Ready to load');
         } else if (view === 'checking') {
             this._setStatus('idle', 'Checking model…');
         }
@@ -3297,7 +3292,7 @@ class GalleryVLMOverlay {
         this.manager.on('restart', () => {
             if (this._destroyed) return;
             // Worker was restarted (model changed) — reset the status and the conversation
-            this._resetLoadingUI();
+            this._loadDetail = null;
             this._newChat();
             this._gate.refresh();
         });
@@ -3341,7 +3336,11 @@ class GalleryVLMOverlay {
                 return;
             }
 
-            if (!galleryOpen) { this._gate.refresh(); return; }
+            if (!galleryOpen) {
+                if (type === 'local') this.manager.selectModel(model);
+                this._gate.refresh();
+                return;
+            }
 
             if (!this._iframeMode) this._btn.style.display = '';
 
@@ -3358,28 +3357,10 @@ class GalleryVLMOverlay {
                 this.manager.setSystemPrompt(this._buildSystemPrompt());
                 this._newChat();
             } else {
-                // Local model mode
-                if (this.manager._mode === 'api') {
-                    // Switching from API → local: tear down api state and spawn worker
-                    this._resetLoadingUI();
-                    this.manager.restart(model ?? 'HuggingFaceTB/SmolVLM-256M-Instruct');
-                } else if (this.manager._modelId && this.manager._modelId !== model && this.manager._worker) {
-                    // Local model changed while worker is running
-                    this._resetLoadingUI();
-                    this.manager.restart(model);
-                } else {
-                    this.manager.init(model);
-                }
+                this.manager.selectModel(model);
             }
             this._gate.refresh();
         }, { signal: this._lifecycle.signal });
-    }
-
-    /** Reset the status line when the worker restarts. */
-    _resetLoadingUI() {
-        this._loadDetail = null;
-        this._setStatus('loading', 'Loading model…');
-        this._refreshSendBtn();
     }
 
     // ── Cleanup ────────────────────────────────────────────────────────────
@@ -3457,7 +3438,7 @@ function initGalleryVLM({ autoStart = true } = {}) {
                     } else if (cfg.type === 'api') {
                         manager.setApiMode(cfg.apiEndpoint, cfg.apiKey, cfg.apiModel);
                     } else {
-                        manager.init(cfg.model ?? 'HuggingFaceTB/SmolVLM-256M-Instruct');
+                        manager.selectModel(cfg.model);
                     }
                     overlay._gate.refresh();
                 }
@@ -3486,7 +3467,7 @@ function initGalleryVLM({ autoStart = true } = {}) {
         } else {
             // Direct-gallery mode (local testing / single-gallery deployment):
             overlay._btn.style.display = '';
-            if (autoStart) manager.init();
+            if (autoStart) manager.selectModel(window.VLM_SETTINGS?.model);
             overlay._attachDocObservers(document);
         }
     }

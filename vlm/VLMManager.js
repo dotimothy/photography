@@ -114,10 +114,11 @@ class VLMManager {
 
         this._store       = modelStore();
         this._starting    = null;        // token of the storage check in flight
-        this._suspended   = false;       // model released after idling; reloads on the next question
+        this._suspended   = false;       // selected model was released from memory
         this._busy        = 0;           // local questions in flight
         this._releaseTimer = null;
-        this._startPromise = null;       // resolves true once a worker has been started
+        this._startPromise = null;       // shared until the worker confirms readiness
+        this._finishLoad = null;
         this._imageInfo   = new Map();   // requestId → how the image was prepared
         this._loadStarted = 0;
         this._stats       = this._emptyStats();
@@ -137,7 +138,7 @@ class VLMManager {
 
     get isReady()     { return this._ready; }
     get isLoading()   { return this._loading; }
-    /** True while a ready local model is unloaded to save memory; the next query reloads it. */
+    /** True after a local model is released and before its next explicit load. */
     get isSuspended() { return this._suspended; }
 
     /**
@@ -191,20 +192,14 @@ class VLMManager {
         this._startLocal(modelId);
     }
 
-    /** Explicitly start or resume the selected local model from browser storage. */
+    /** Load from browser storage. Concurrent callers share the worker's readiness result. */
     async load(modelId = this._modelId ?? DEFAULT_MODEL_ID) {
-        if (this._modelId !== modelId && (this._worker || this._starting)) {
-            if (this._busy > 0 || this._loading) return false;
-            this.restart(modelId);
-        }
-        if (this._worker) return this._modelId === modelId;
-        if (this._startPromise) return this._modelId === modelId && await this._startPromise;
-        if (this._suspended && this._modelId === modelId) return this._startLocal(modelId);
-        this.init(modelId);
-        return (await this._startPromise) ?? false;
+        if (this._modelId !== modelId && (this._busy || this._loading)) return false;
+        this.selectModel(modelId);
+        if (this._ready) return true;
+        return this._startPromise ?? this._startLocal(modelId);
     }
 
-    /** Check browser storage, then load. Resolves true when a worker was started. */
     _startLocal(modelId) {
         const attempt = this._checkAndLoad(modelId);
         this._startPromise = attempt;
@@ -258,6 +253,9 @@ class VLMManager {
             console.error('[VLMManager] Worker error:', e.message);
             this._failLoad(e.message || 'The model worker stopped unexpectedly');
         };
+        const ready = new Promise((resolve, reject) => {
+            this._finishLoad = (loaded, error) => error ? reject(error) : resolve(loaded);
+        });
         worker.postMessage({
             type: 'load', modelId,
             family: model?.family ?? 'smolvlm',
@@ -270,7 +268,7 @@ class VLMManager {
         this._store.inspect?.(modelId)
             .then((info) => { if (this._modelId === modelId) this._setStats({ weightsMB: Math.round(info.cachedBytes / 1e6) }); })
             .catch(() => {});
-        return true;
+        return ready;
     }
 
     /** Overridable so tests can supply a stand-in worker. */
@@ -283,10 +281,13 @@ class VLMManager {
         return prepareImage(src, maxEdge);
     }
 
-    _stopWorker() {
+    _stopWorker(error) {
         clearTimeout(this._releaseTimer);
         this._releaseTimer = null;
         this._starting = null;
+        this._finishLoad?.(false, error);
+        this._finishLoad = null;
+        this._startPromise = null;
         if (this._worker) {
             this._worker.terminate();
             this._worker = null;
@@ -296,7 +297,7 @@ class VLMManager {
 
     _failLoad(message) {
         const modelId = this._modelId;
-        this._stopWorker();
+        this._stopWorker(new Error(message));
         this._ready = false;
         this._loading = false;
         this._suspended = false;
@@ -313,22 +314,33 @@ class VLMManager {
      * @param {string} modelId
      */
     restart(modelId = DEFAULT_MODEL_ID) {
+        this._resetLocal(modelId);
+        this.init(modelId);
+    }
+
+    /** Apply a local model selection without allocating a worker. */
+    selectModel(modelId = DEFAULT_MODEL_ID) {
+        if (this._mode !== 'local' || this._modelId !== modelId) this._resetLocal(modelId);
+    }
+
+    _resetLocal(modelId) {
         this._stopWorker();
-        this._mode     = 'local';
-        this._ready    = false;
-        this._loading  = false;
+        this._mode = 'local';
+        this._ready = false;
+        this._loading = false;
         this._suspended = false;
-        this._modelId  = null;
+        this._modelId = modelId;
         this._apiConfig = null;
         this._callbacks.clear();
+        this._imageInfo.clear();
+        this._setStats({ ...this._emptyStats(), modelId, releases: this._stats.releases });
         this._emit('restart', { modelId });
-        this.init(modelId);
     }
 
     /**
      * Unload the local model to return its memory (several hundred MB of
-     * WebAssembly heap or GPU buffers). The model stays "ready": the next
-     * query reloads it from browser storage. Called automatically after
+     * WebAssembly heap or GPU buffers). Its files remain available for an
+     * explicit load from browser storage. Called automatically after
      * IDLE_RELEASE_MS without a question, or HIDDEN_RELEASE_MS in a
      * background tab. Does nothing while a question is being answered.
      * @returns {boolean} whether a model was released
@@ -338,9 +350,10 @@ class VLMManager {
         const modelId = this._modelId;
         this._stopWorker();
         this._suspended = true;
+        this._ready = false;
         this._loading = false;
         this._setStats({ loaded: false, suspended: true, heapMB: null, releases: this._stats.releases + 1 });
-        this._store.announce({ modelId, state: 'ready', suspended: true }, { broadcast: false });
+        this._store.announce({ modelId, state: 'downloaded' }, { broadcast: false });
         this._emit('release', { modelId, reason });
         return true;
     }
@@ -354,13 +367,10 @@ class VLMManager {
         this._releaseTimer?.unref?.();
     }
 
-    /** React to downloads finishing and models being deleted, on this page or another tab. */
+    /** Release a deleted model, including when another tab deletes its files. */
     _onModelState({ modelId, state }) {
         if (this._mode !== 'local' || !modelId || modelId !== this._modelId) return;
-        if (state === 'downloaded' && !this._worker && !this._starting && !this._suspended) {
-            // The model this page asked for has arrived: load it, unless the tab is in the background.
-            if (typeof document === 'undefined' || document.visibilityState !== 'hidden') this._startLocal(modelId);
-        } else if (state === 'not-downloaded' && (this._worker || this._suspended)) {
+        if (state === 'not-downloaded' && (this._worker || this._starting || this._suspended)) {
             // The loaded model was deleted from storage: give its memory back too.
             this._stopWorker();
             this._ready = false;
@@ -521,7 +531,7 @@ class VLMManager {
             this._queryApi(imageSrc, prompt, chatHistory, callbacks);
             return 0;
         }
-        if (!this._worker && !this._starting && !this._suspended) throw new Error('VLMManager: call init() before query()');
+        if (!this._worker && !this._starting) throw new Error('Load A Model In Settings');
 
         const id = ++this._nextId;
         this._callbacks.set(id, callbacks);
@@ -534,8 +544,8 @@ class VLMManager {
         clearTimeout(this._releaseTimer);
         try {
             if (!this._worker) {
-                // Still checking storage after init(), or released after idling: wait for the worker.
-                const pending = this._startPromise ?? (this._suspended ? this._startLocal(this._modelId) : null);
+                // An explicit load is still checking browser storage.
+                const pending = this._startPromise;
                 if (!pending || !(await pending) || !this._worker) throw new Error('Download A Model In Settings');
             }
             if (!this._callbacks.has(id)) return;   // restarted or switched backend meanwhile
@@ -617,6 +627,8 @@ class VLMManager {
 
         switch (type) {
             case 'ready':
+                this._finishLoad?.(true);
+                this._finishLoad = null;
                 this._ready   = true;
                 this._loading = false;
                 this._suspended = false;

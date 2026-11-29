@@ -391,7 +391,7 @@ test('init and restart never start a worker for a model that is not downloaded',
     assert.equal(FakeWorker.created.length, 0);
     assert.deepEqual(announced.at(-1), { modelId: FAST, state: 'not-downloaded' });
     assert.equal(manager.isReady || manager.isLoading, false);
-    assert.throws(() => manager.query('data:,x', 'q', [], {}), /call init\(\) before query/, 'nothing to ask: no model is loaded');
+    assert.throws(() => manager.query('data:,x', 'q', [], {}), /Load A Model/, 'nothing to ask: no model is loaded');
 
     manager.init('LiquidAI/LFM2.5-VL-450M-ONNX');
     await tick();
@@ -404,21 +404,32 @@ test('explicit load resumes a released model and rejects an uncached model witho
     assert.equal(await manager.load(FAST), false);
     assert.equal(FakeWorker.created.length, 0);
 
-    const starts = await Promise.all([manager.load(SMOL), manager.load(SMOL)]);
-    assert.deepEqual(starts, [true, true]);
+    manager.selectModel(SMOL);
+    await tick();
+    assert.equal(FakeWorker.created.length, 0);
+    let finished = false;
+    const starts = Promise.all([manager.load(SMOL), manager.load(SMOL)]);
+    starts.then(() => { finished = true; });
+    await tick();
+    assert.equal(finished, false, 'worker creation alone does not confirm residency');
+    assert.equal(manager.stats.loaded, false);
     assert.equal(FakeWorker.created.length, 1);
     const first = FakeWorker.created[0];
     first.reply({ type: 'ready', device: 'wasm' });
+    assert.deepEqual(await starts, [true, true]);
     assert.equal(manager.release(), true);
     assert.equal(first.terminated, true);
 
-    assert.equal(await manager.load(SMOL), true);
+    const reload = manager.load(SMOL);
+    await tick();
     assert.equal(FakeWorker.created.length, 2);
     assert.equal(manager.isSuspended, false);
     assert.equal(manager.isLoading, true);
+    FakeWorker.created[1].reply({ type: 'ready', device: 'wasm' });
+    assert.equal(await reload, true);
 });
 
-test('a downloaded model loads in one worker with a device plan, and a finished download loads the model that was asked for', async () => {
+test('a downloaded model loads in one worker with a device plan, only after an explicit load', async () => {
     const { manager, announced } = freshManager([SMOL]);
     manager.init(SMOL);
     await tick();
@@ -448,7 +459,7 @@ test('a downloaded model loads in one worker with a device plan, and a finished 
     assert.equal(worker.terminated, true);
     assert.equal(manager.isReady, false);
 
-    // The panel asked for FAST before it was downloaded; when the download lands, it loads.
+    // A download finishing for the selected model leaves the worker idle.
     manager.restart(FAST);
     await tick();
     assert.equal(FakeWorker.created.length, 1);
@@ -458,6 +469,12 @@ test('a downloaded model loads in one worker with a device plan, and a finished 
     assert.equal(FakeWorker.created.length, 1);
     manager._onModelState({ modelId: FAST, state: 'downloaded' });
     await tick();
+    manager.selectModel(FAST);
+    assert.equal(FakeWorker.created.length, 1);
+    const load = manager.load(FAST);
+    await tick();
+    FakeWorker.created[1].reply({ type: 'ready', device: 'wasm' });
+    assert.equal(await load, true);
     assert.equal(FakeWorker.created.length, 2);
     assert.equal(FakeWorker.created[1].messages[0].family, 'fastvlm');
 });
@@ -466,17 +483,18 @@ test('a load error stops the worker and reports state error', async () => {
     const { manager, announced } = freshManager([SMOL]);
     const errors = [];
     manager.on('error', event => errors.push(event.message));
-    manager.init(SMOL);
+    const load = manager.load(SMOL);
     await tick();
     const worker = FakeWorker.created[0];
     worker.reply({ type: 'error', message: 'Load failed: boom' });
+    await assert.rejects(load, /Load failed: boom/);
     assert.equal(worker.terminated, true);
     assert.equal(manager.isReady || manager.isLoading, false);
     assert.deepEqual(announced.at(-1), { modelId: SMOL, state: 'error', message: 'Load failed: boom' });
     assert.equal(errors.at(-1), 'Load failed: boom');
 });
 
-test('an idle or hidden model is released and comes back on the next question; a busy one is kept', async (t) => {
+test('an idle or hidden model is released and waits for an explicit reload; a busy one is kept', async (t) => {
     const { manager, announced } = freshManager([SMOL]);
     manager.init(SMOL);
     await tick();
@@ -501,19 +519,23 @@ test('an idle or hidden model is released and comes back on the next question; a
     assert.equal(first.terminated, false);
     t.mock.timers.tick(1);
     assert.equal(first.terminated, true, 'released after the idle period');
-    assert.equal(manager.isReady, true, 'still ready: the next question reloads it');
+    assert.equal(manager.isReady, false);
     assert.equal(manager.isSuspended, true);
     assert.equal(manager.stats.loaded, false);
-    assert.deepEqual(announced.at(-1), { modelId: SMOL, state: 'ready', suspended: true });
+    assert.deepEqual(announced.at(-1), { modelId: SMOL, state: 'downloaded' });
     t.mock.timers.reset();
 
+    assert.throws(() => manager.query('data:,one', 'And now?', []), /Load A Model/);
+    const reload = manager.load(SMOL);
+    await tick();
+    FakeWorker.created[1].reply({ type: 'ready', device: 'wasm' });
+    assert.equal(await reload, true);
     let second = null;
     manager.query('data:image/jpeg;base64,one', 'And now?', [], { onDone: text => { second = text; } });
     await tick();
     assert.equal(FakeWorker.created.length, 2, 'exactly one new worker');
     const revived = FakeWorker.created[1];
     assert.deepEqual(revived.messages.map(message => message.type), ['load', 'generate']);
-    revived.reply({ type: 'ready', device: 'wasm' });
     revived.reply({ type: 'done', id: revived.messages[1].id, text: 'Still a heron.', tokenCount: 3, avgTps: 9 });
     assert.equal(second, 'Still a heron.');
     assert.equal(manager.isSuspended, false);
@@ -531,12 +553,8 @@ test('an idle or hidden model is released and comes back on the next question; a
         if (originalDocument === undefined) delete globalThis.document; else globalThis.document = originalDocument;
     }
 
-    // If the model was deleted while released, the question fails cleanly instead of downloading.
     manager._store.have.delete(SMOL);
-    let failure = null;
-    manager.query('data:image/jpeg;base64,one', 'Again?', [], { onError: message => { failure = message; } });
-    await tick();
-    assert.equal(failure, 'Download A Model In Settings');
+    assert.equal(await manager.load(SMOL), false);
     assert.equal(FakeWorker.created.length, 2);
     assert.equal(manager.isReady, false);
 });

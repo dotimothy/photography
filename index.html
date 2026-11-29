@@ -2460,6 +2460,7 @@
         async function changeVLMLocalMemory(load) {
             if (vlmMemoryBusy) return;
             vlmMemoryBusy = true;
+            syncVLMMemoryControls();
             let message;
             try {
                 const store = await vlmStore();
@@ -2616,7 +2617,7 @@
 
         function selectVLMModel(newModel) {
             if (newModel === state.vlmModel) return;
-            const workerRunning = !!(window.VLM_SETTINGS._workerStarted);
+            const workerRunning = !!(vlmSettingsManager?.isReady || vlmSettingsManager?.isLoading);
             state.vlmModel = newModel;
             syncVLMMemoryControls();
             localStorage.setItem('vlmModel', newModel);
@@ -2627,7 +2628,7 @@
             const note = document.getElementById('vlm-model-note');
             if (note) note.style.display = workerRunning ? '' : 'none';
             renderVLMModelList(vlmFilterValue());
-            // Selecting never downloads: the inspector loads the model only if it is already stored.
+            // Loading into memory is a separate action.
             syncVLMSettings();
         }
 
@@ -3071,13 +3072,7 @@
 
             // VLM Local Model Selector
             document.getElementById('select-vlm-model').addEventListener('change', (e) => {
-                const newModel = e.target.value;
-                const workerRunning = !!(window.VLM_SETTINGS._workerStarted);
-                state.vlmModel = newModel;
-                localStorage.setItem('vlmModel', newModel);
-                const note = document.getElementById('vlm-model-note');
-                note.style.display = workerRunning ? '' : 'none';
-                syncVLMSettings();
+                selectVLMModel(e.target.value);
             });
 
             // VLM Cache Management

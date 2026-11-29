@@ -24,7 +24,7 @@ In the 3D About view, use the section picker or arrow buttons to move through **
 
 ## Settings and TheDoInspector
 
-Open **More** on desktop or **Menu** on mobile, then choose **Settings** for gallery preferences such as Data Saver and fullscreen. **AI Inspector** opens TheDoInspector. Its model controls let you select a model, adjust temperature and maximum generated tokens, and load or unload the model. In chat, `/load` loads the selected model and `/unload` releases its memory while keeping the downloaded files.
+Open **More** on desktop or **Menu** on mobile, then choose **Settings** for gallery preferences such as Data Saver and fullscreen. **AI Inspector** opens TheDoInspector. Its model controls let you select a model, adjust temperature and maximum generated tokens, and load or unload the model. After downloading a local model, click **Load Model** in Settings or in the inspector to load it into memory. The inspector shows **Ready** when loading finishes. In chat, `/load` does the same thing and `/unload` releases the model while keeping its files for the next load.
 
 ## Build locally
 

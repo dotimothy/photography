@@ -185,7 +185,8 @@ try {
         await row(page, SMOL).locator('[data-action="use"]').click();
         assert.equal(await page.evaluate(() => localStorage.getItem('vlmModel')), SMOL);
         await row(page, SMOL).and(page.locator('.selected')).waitFor();
-        assert.match(await row(page, SMOL).locator('.vlm-model-status').innerText(), /in use/);
+        assert.match(await row(page, SMOL).locator('.vlm-model-status').innerText(), /Selected/);
+        assert.equal(await page.evaluate(() => vlmSettingsManager.isLoading || vlmSettingsManager.isReady), false);
 
         // State after reload comes from browser storage, with no request.
         log.length = 0;

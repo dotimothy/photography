@@ -139,7 +139,7 @@ test('a local model that is not downloaded blocks chat and asks for AI Settings'
     assert.deepEqual(world.calls, [['status', 'HuggingFaceTB/SmolVLM-256M-Instruct']]);
 });
 
-test('download progress comes from the event, and a finished download is "loading" until the manager is ready', async () => {
+test('download progress comes from the event, and a finished download offers loading before chat', async () => {
     const world = stubWorld({ status: 'downloading', progress: { loaded: 50e6, total: 211e6 } });
     assert.equal(await world.gate.refresh(), 'downloading');
     assert.deepEqual(world.gate.progress, { loaded: 50e6, total: 211e6 });
@@ -147,7 +147,8 @@ test('download progress comes from the event, and a finished download is "loadin
     assert.deepEqual(describeProgress(world.gate.progress), { pct: 47, text: '100 MB of 211 MB' });
     assert.equal(world.gate.canChat, false);
     world.gate.handleEvent({ modelId: world.settings.model, state: 'downloaded' });
-    assert.equal(world.gate.view, 'loading');
+    assert.equal(world.gate.view, 'downloaded');
+    assert.equal(world.gate.canChat, false);
     world.gate.handleEvent({ modelId: world.settings.model, state: 'loading' });
     assert.equal(world.gate.view, 'loading');
     world.manager.isReady = true;
@@ -156,13 +157,14 @@ test('download progress comes from the event, and a finished download is "loadin
     assert.equal(world.gate.canChat, true);
 });
 
-test('a model released after idling ({state: ready, suspended: true}) still counts as ready', async () => {
+test('a released model offers loading again', async () => {
     const world = stubWorld({ status: 'downloaded' });
     world.manager.isReady = true;
     assert.equal(await world.gate.refresh(), 'none');
-    world.gate.handleEvent({ modelId: world.settings.model, state: 'ready', suspended: true });
-    assert.equal(world.gate.view, 'none');
-    assert.equal(world.gate.canChat, true);
+    world.manager.isReady = false;
+    world.gate.handleEvent({ modelId: world.settings.model, state: 'downloaded' });
+    assert.equal(world.gate.view, 'downloaded');
+    assert.equal(world.gate.canChat, false);
 });
 
 test('events for other models are ignored; errors and deletions are reported', async () => {
