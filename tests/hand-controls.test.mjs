@@ -6,13 +6,24 @@ test('fingers reach past all four screen edges with a stationary wrist', () => {
     const hand = Array.from({ length: 21 }, () => ({ x: 0.50, y: 0.60 }));
     hand[17].x = 0.60;
     for (const aspect of [1, 4 / 3, 16 / 9]) {
-        hand[8] = { x: 0.55, y: 0.60 - 0.095 * aspect };
+        hand[8] = { x: 0.565, y: 0.60 - 0.105 * aspect };
         const topLeft = handPoint(hand, aspect, 900, 600);
-        hand[8] = { x: 0.45, y: 0.60 - 0.015 * aspect };
+        hand[8] = { x: 0.435, y: 0.60 - 0.006 * aspect };
         const bottomRight = handPoint(hand, aspect, 900, 600);
         assert.ok(topLeft.x < 0 && topLeft.y < 0);
         assert.ok(bottomRight.x > 900 && bottomRight.y > 600);
     }
+});
+
+test('moving a finger a tenth of a palm width moves the pointer at most 11% of either screen axis', () => {
+    const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.6 }));
+    hand[17].x = 0.6;
+    hand[8] = { x: 0.5, y: 0.545 };
+    const start = handPoint(hand, 1, 1000, 1000);
+    hand[8] = { x: 0.49, y: 0.555 };
+    const end = handPoint(hand, 1, 1000, 1000);
+    assert.ok(end.x > start.x && end.x - start.x <= 110);
+    assert.ok(end.y > start.y && end.y - start.y <= 110);
 });
 
 test('wrist drift and distance from the webcam leave one-hand aim, pan and zoom steady', () => {

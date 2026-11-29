@@ -12,8 +12,8 @@ export function handPoint(points, aspect, width, height) {
     // Measure finger travel from the index knuckle in palm widths. Keeping these
     // coordinates unclamped also lets a captured gesture continue at the screen edge.
     const knuckle = points[5], tip = points[8];
-    const fingerX = x => (0.5 + (knuckle.x - x) * aspect / (0.95 * palm)) * width;
-    const fingerY = y => (0.5 + ((y - knuckle.y) / palm + 0.55) / 0.7) * height;
+    const fingerX = x => (0.5 + (knuckle.x - x) * aspect / (1.25 * palm)) * width;
+    const fingerY = y => (0.5 + ((y - knuckle.y) / palm + 0.55) / 0.92) * height;
     return { x: fingerX(tip.x), y: fingerY(tip.y),
         gripX: fingerX((points[4].x + points[12].x) / 2),
         gripY: fingerY((points[4].y + points[12].y) / 2),
@@ -87,7 +87,7 @@ export function createHandPointer() {
     cursor.append(tooltip);
     let hover = null, closingTarget = null;
     const styled = new WeakSet([document]);
-    let position, press, choices, pair, grip, wrist, armed = false, middleArmed = false;
+    let position, lastPointTime, press, choices, pair, grip, wrist, armed = false, middleArmed = false;
 
     function setHover(next) {
         const previous = hover;
@@ -188,12 +188,12 @@ export function createHandPointer() {
     }
 
     function transform(gesture, x, y, span, zoomThreshold) {
-        showCursor(x, y);
-        cursor.classList.add('transforming', 'pinched');
         const local = capturedPoint(gesture.surface.ownerDocument, x, y);
         let dx = local.x - gesture.x, dy = local.y - gesture.y, scale = span / gesture.span;
-        if (Math.hypot(dx, dy) < 3) dx = dy = 0;
-        if (Math.abs(Math.log(scale)) < zoomThreshold) scale = 1;
+        if (Math.hypot(dx, dy) < 5) dx = dy = 0;
+        if (dx || dy || !cursor.classList.contains('transforming')) showCursor(x, y);
+        cursor.classList.add('transforming', 'pinched');
+        scale = Math.abs(Math.log(scale)) < zoomThreshold ? 1 : scale ** 0.65;
         if (dx || dy || scale !== 1) {
             moveSurface(gesture.surface, { x: gesture.x, y: gesture.y, dx, dy, scale });
             gesture.x += dx;
@@ -218,7 +218,7 @@ export function createHandPointer() {
             return true;
         }
         cursor.classList.add('two-hands');
-        transform(pair, x, y, span, 0.018);
+        transform(pair, x, y, span, 0.035);
         return true;
     }
 
@@ -249,15 +249,24 @@ export function createHandPointer() {
         const span = Math.max(0.28, gap);
         if (grip) {
             if (middleGap > pinchOpen || !grip.surface.isConnected) reset(true);
-            else transform(grip, gripX + grip.offsetX, gripY + grip.offsetY, span, 0.045);
+            else transform(grip, gripX + grip.offsetX, gripY + grip.offsetY, span, 0.07);
             return;
         }
+        const now = performance.now();
         if (!position) position = { x, y };
-        const dx = x - position.x, dy = y - position.y;
-        // Smooth small fingertip tremors more than deliberate travel between controls.
-        const gain = Math.hypot(dx, dy) < 14 ? 0.3 : 0.7;
-        position.x += dx * gain;
-        position.y += dy * gain;
+        else {
+            const dx = x - position.x, dy = y - position.y;
+            const travel = Math.hypot(dx, dy);
+            const jitterRadius = Math.min(8, Math.max(3, Math.min(innerWidth, innerHeight) * 0.006));
+            if (travel > jitterRadius) {
+                // Settle gently onto a target at any webcam FPS. Large sweeps catch up faster.
+                const responseMs = travel < jitterRadius * 5 ? 100 : 45;
+                const gain = -Math.expm1(-(now - lastPointTime) / responseMs);
+                position.x += dx * gain;
+                position.y += dy * gain;
+            }
+        }
+        lastPointTime = now;
         let hit = hitAt(position.x, position.y);
         if (!hit.element || (press && !press.element.isConnected)) { reset(); return; }
         showCursor(position.x, position.y);
@@ -281,7 +290,7 @@ export function createHandPointer() {
                 setHover(null);
                 closingTarget = null;
                 closeChoices();
-                transform(grip, position.x, position.y, span, 0.045);
+                transform(grip, position.x, position.y, span, 0.07);
                 return;
             }
         }

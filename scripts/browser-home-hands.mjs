@@ -43,8 +43,8 @@ try {
                             points[8].x += hand.pinch ? 0.01 : 0.08;
                             // The wrist stays still as the index finger sweeps its working area.
                             const tip = hand.cursor ? {
-                                x: points[5].x + (0.5 - hand.cursor.x / innerWidth) * 0.095,
-                                y: points[5].y + ((hand.cursor.y / innerHeight - 0.5) * 0.7 - 0.55) * 0.1 * video.videoWidth / video.videoHeight
+                                x: points[5].x + (0.5 - hand.cursor.x / innerWidth) * 0.125,
+                                y: points[5].y + ((hand.cursor.y / innerHeight - 0.5) * 0.92 - 0.55) * 0.1 * video.videoWidth / video.videoHeight
                             } : hand.tip;
                             if (tip) {
                                 points[8] = { ...tip };
@@ -88,6 +88,12 @@ try {
     assert.equal(await launcher.locator('.hand-tracking-badge').innerText(), 'ON');
     await point(lx + 18, ly, false);
     assert.equal(await launcher.evaluate(el => el.hasAttribute('data-hand-hover')), true);
+    const cursorPosition = () => page.locator('.hand-cursor').evaluate(el => [el.style.left, el.style.top]);
+    const steady = await cursorPosition();
+    for (const offset of [2, -2, 1, 0]) {
+        await point(lx + 18 + offset, ly, false);
+        assert.deepEqual(await cursorPosition(), steady);
+    }
     assert.match(await page.locator('.hand-tooltip').innerText(), /Active/);
     await page.evaluate(() => {
         window.launcherClicks = 0;
@@ -261,6 +267,9 @@ try {
     const initialTarget = await page.evaluate(() => controls.target.toArray());
     await point(180, 420, false);
     await point(180, 420, false, true);
+    const gripDistance = await distance();
+    await point(180, 420, false, true, 0.084);
+    assert.ok(Math.abs(await distance() - gripDistance) < 1e-7);
     await point(180, 420, false, true, 0.13);
     assert.ok(await distance() < beforeZoom * 0.85);
     assert.deepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
