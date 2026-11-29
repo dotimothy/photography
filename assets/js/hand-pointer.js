@@ -325,8 +325,12 @@ export function createHandPointer() {
             if (choices && !choices.contains(hit.element)) closeChoices();
             if (press.target.matches?.('input[type="range"]:enabled')) moveSlider(press.target, hit);
             press.surface = hit.element.closest('.input-overlay, #viewport');
-            if (press.surface?.matches('.input-overlay') && !press.surface.parentElement.isZoomed?.()) {
-                press.pageDistance = Math.max(28, Math.min(60, press.surface.clientWidth * 0.08));
+            if (!press.target.matches(actionSelector) && !hit.element.closest('#gear-preview')) {
+                press.aboutCard = hit.element.closest('#about-page.about-3d > .about-plane:not([inert])');
+            }
+            if (press.aboutCard || (press.surface?.matches('.input-overlay') && !press.surface.parentElement.isZoomed?.())) {
+                const width = (press.aboutCard || press.surface).clientWidth;
+                press.pageDistance = Math.max(28, Math.min(60, width * 0.08));
             }
             if (press.surface) press.scene = false;
             if (press.scene) {
@@ -349,6 +353,9 @@ export function createHandPointer() {
         const travel = Math.hypot(local.x - down.x, local.y - down.y);
         const slop = down.target.matches(actionSelector) ? 22 : 12;
         if (!released && travel > slop) down.dragged = true;
+        // A vertical pinch drag scrolls the text inside a long About section.
+        if (down.aboutCard && down.pageDistance && !down.pageTurn && !released &&
+            Math.abs(local.y - down.y) > Math.max(slop, Math.abs(local.x - down.x))) down.pageDistance = 0;
         if (down.pageDistance && down.dragged) {
             // Decide while the fingers are together. The fingertip often springs back
             // across the photo as the hand opens, even after a clear swipe.
@@ -360,7 +367,8 @@ export function createHandPointer() {
                 if (turn !== down.pageTurn) {
                     down.pageTurn = turn;
                     cursor.classList.toggle('paging', Boolean(turn));
-                    tooltip.textContent = turn < 0 ? 'Release for next photo' : turn > 0 ? 'Release for previous photo' : '';
+                    const item = down.aboutCard ? 'section' : 'photo';
+                    tooltip.textContent = turn ? `Release for ${turn < 0 ? 'next' : 'previous'} ${item}` : '';
                 }
             }
             if (released) {
@@ -368,8 +376,12 @@ export function createHandPointer() {
                 buttonPinch = null;
                 cursor.classList.remove('paging');
                 tooltip.textContent = '';
-                const app = down.doc.defaultView?.galleryApp;
-                if (!down.surface.parentElement.isZoomed?.()) {
+                if (down.aboutCard) {
+                    if (down.pageTurn && down.aboutCard.matches('#about-page.about-3d > .about-plane:not([inert])')) {
+                        down.doc.getElementById(down.pageTurn < 0 ? 'about-next' : 'about-previous')?.click();
+                    }
+                } else if (!down.surface.parentElement.isZoomed?.()) {
+                    const app = down.doc.defaultView?.galleryApp;
                     if (down.pageTurn < 0) app?.next();
                     if (down.pageTurn > 0) app?.prev();
                 }

@@ -111,8 +111,9 @@ function bindTrackingSettings(owner) {
 
 function install() {
     const homeButton = document.getElementById('btn-hand-controls');
+    const about = document.getElementById('about-page');
     const menus = [...document.querySelectorAll('#controls-list, #viewer-controls-list')];
-    if (!homeButton && !menus.length) return;
+    if (!homeButton && !about && !menus.length) return;
     let owner = window;
     try {
         while (owner.parent !== owner && owner.parent.portfolioHandControls) owner = owner.parent;
@@ -132,6 +133,7 @@ function install() {
         return button;
     });
     function showActive(active) {
+        if (about) document.body.classList.toggle('about-hand-controls', active);
         for (const button of buttons) button.setAttribute('aria-pressed', String(active));
     }
     if (owner !== window) {

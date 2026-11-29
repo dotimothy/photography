@@ -392,6 +392,48 @@ try {
     await pair(px + 20, py, 145, true, true);
     await page.waitForFunction(() => document.querySelector('#exhibit-iframe').contentDocument.querySelector('#full-image-container').isZoomed());
     await pair(px, py, 145, false);
+    await page.evaluate(() => { window.testHand = null; window.handleNav('about.html', true, true); });
+    const picker = album.locator('#about-section-picker');
+    await album.locator('#about-hand-hint').waitFor();
+    assert.equal(await album.locator('.hand-launcher').count(), 0);
+    async function aboutSwipe(host, dx, dy, cueText) {
+        const card = host.locator('#about-page.about-3d > .about-plane:not([inert])');
+        // Start on card content, clear of its links, selector and gear render.
+        const start = await card.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const frame = window.frameElement?.getBoundingClientRect();
+            for (const y of [0.5, 0.3, 0.7]) {
+                for (const x of [0.5, 0.25, 0.75]) {
+                    const cx = rect.left + rect.width * x, cy = rect.top + rect.height * y;
+                    const hit = document.elementFromPoint(cx, cy);
+                    if (el.contains(hit) && !hit.closest('button,a,input,select,#gear-preview')) {
+                        return { x: cx + (frame?.left || 0), y: cy + (frame?.top || 0) };
+                    }
+                }
+            }
+            throw Error('No unobstructed About card content');
+        });
+        await point(start.x, start.y, false);
+        await point(start.x, start.y, true);
+        await point(start.x + dx, start.y + dy, true);
+        if (cueText) assert.equal(await cue.innerText(), cueText);
+        else assert.equal(await cue.count(), 0);
+        await point(start.x + dx, start.y + dy, false);
+    }
+    await aboutSwipe(album, -65, 2, 'Release for next section');
+    assert.equal(await picker.inputValue(), '1');
+    await aboutSwipe(album, 0, -75);
+    assert.ok(await album.locator('.about-plane:not([inert])').evaluate(el => el.scrollTop > 0));
+    assert.equal(await picker.inputValue(), '1');
+    await aboutSwipe(album, 65, 0, 'Release for previous section');
+    assert.equal(await picker.inputValue(), '0');
+    // Direct About URLs inherit an active tracking session on mobile.
+    await page.goto(base + '/about.html?mode=3d', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.portfolioHandControls?.metrics);
+    await aboutSwipe(page, -65, 0, 'Release for next section');
+    assert.equal(await page.locator('#about-section-picker').inputValue(), '1');
+    assert.equal(await page.evaluate(() => testStreams.length), 1);
+    console.log('About section swipes work embedded and standalone. Vertical drags scroll the current card.');
     console.log('A hover survives pinch jitter, a lost hand cancels the click, and a captured drag continues past the screen edge.');
     console.log('One-hand and two-hand gestures navigate the scene and album photos without changing modes.');
     console.log('Hand pointing opens controls, scrolls the page and rotates the 3D scene. Album Settings controls the same camera.');

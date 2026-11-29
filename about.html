@@ -18,6 +18,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href='https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;600;700;900&display=swap' rel='stylesheet'>
     <link rel="stylesheet" href="./assets/css/portfolio-controls.css">
+    <link rel="stylesheet" href="./assets/css/hand-controls.css">
     <script src="./assets/js/gallery-return.js" defer></script>
 
     <link rel="icon"
@@ -1092,7 +1093,11 @@
         .about-section-picker option { background: #0b1118; color: var(--pc-text); }
         /* One quiet line above the bar: keys for a keyboard, gestures for touch. */
         #about-3d-help, .about-touch-hint { position: fixed; left: calc((100% - var(--about-pane)) / 2); bottom: calc(var(--about-bar-bottom) + 70px); z-index: 99; transform: translateX(-50%); width: max-content; max-width: calc(100% - var(--about-pane) - 32px); margin: 0; overflow: hidden; color: var(--pc-text-dim); font: 400 12px/18px 'Roboto', sans-serif; text-align: center; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
-        .about-touch-hint { display: none; }
+        .about-touch-hint, #about-hand-hint { display: none; }
+        body.about-3d-active.about-hand-controls :is(#about-3d-help, .about-touch-hint) { display: none; }
+        @media (min-height: 481px) {
+            body.about-3d-active.about-hand-controls #about-hand-hint { display: block; }
+        }
         @media (max-width: 768px), (pointer: coarse) {
             body.about-3d-active #about-3d-help { display: none; }
             body.about-3d-active .about-touch-hint { display: block; }
@@ -1145,6 +1150,7 @@
     </div>
     <p id="about-3d-help" hidden>Left/Right or Swipe: Navigate. Home/End: First/Last. 2/3: View. Esc: Exit. Scroll Within Each Section.</p>
     <p class="about-touch-hint">Swipe to explore. Scroll to read.</p>
+    <p class="about-touch-hint" id="about-hand-hint">Pinch, slide left or right, then release.</p>
 
     <div class="container" id="about-page">
 
@@ -1682,7 +1688,7 @@
         // parts of the site, here or on the homepage framing this page. Whenever the carousel bar is wide
         // enough to reach one of them, it is told how much of the bottom edge that control is using.
         (() => {
-            const parked = '#site-performance-hud, .vlm-toggle-btn:not(.vlm-toggle-docked)';
+            const parked = '#site-performance-hud, .hand-launcher, .vlm-toggle-btn:not(.vlm-toggle-docked)';
             const docs = [document];
             try {
                 if (window.parent !== window && window.frameElement) docs.push(window.parent.document);
@@ -1769,6 +1775,7 @@
     </script>
 
     <script type="module" src="./assets/js/gear-viewer.js"></script>
+    <script type="module" src="./assets/js/gallery-hand-controls.js"></script>
 </body>
 
 </html>

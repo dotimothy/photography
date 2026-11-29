@@ -28,7 +28,7 @@ Under **Webcam**, the default requests the highest resolution, then the highest 
 
 ### Explore About Me and the Gear Bag
 
-In the 3D About view, use the section picker or arrow buttons to move through **My Story**, **About Me**, and **Gear Bag**. Select a camera, lens, or phone, then drag the render to turn it. When the render has keyboard focus, the arrow keys rotate it too. **View Product** opens the manufacturer’s page. [Open About in 3D](https://thedoshoots.me/about.html?mode=3d)
+In the 3D About view, use the section picker or arrow buttons to move through **My Story**, **About Me**, and **Gear Bag**. With hand tracking on, point at text on a card, pinch your thumb and index finger, and slide left for the next section or right for the previous one. Release when the cursor shows the direction. Drag vertically while pinching to scroll within a section. Select a camera, lens, or phone, then drag the render to turn it. When the render has keyboard focus, the arrow keys rotate it too. **View Product** opens the manufacturer’s page. [Open About in 3D](https://thedoshoots.me/about.html?mode=3d)
 
 ![The About carousel moves through the profile and story to the Gear Bag, where the Sony camera is replaced by a Samyang lens and rotated.](docs/walkthroughs/about-and-gear.gif)
 
