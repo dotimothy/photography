@@ -106,6 +106,11 @@ function install() {
     for (const button of buttons) button.addEventListener('click', toggle);
     if (homeButton) window.portfolioHandControls = { get active() { return Boolean(session); }, toggle };
 
+    function closeDetector(detector) {
+        try { detector?.close(); }
+        catch (error) { console.warn('Could not close hand detector', error); }
+    }
+
     function stop(message = '', detail = '') {
         const current = session;
         session = null;
@@ -113,8 +118,9 @@ function install() {
             cancelAnimationFrame(current.frame);
             current.stream?.getTracks().forEach(track => track.stop());
             current.video.srcObject = null;
-            current.detector?.close();
+            closeDetector(current.detector);
         }
+        delete panel.dataset.delegate;
         publish();
         cards[selected]?.classList.remove('hand-selected');
         canvas.hidden = true;
@@ -185,11 +191,23 @@ function install() {
             if (session !== active) return;
             const fileset = await FilesetResolver.forVisionTasks(visionURL + '/wasm');
             if (session !== active) return;
-            const detector = await HandLandmarker.createFromOptions(fileset, {
-                baseOptions: { modelAssetPath: modelURL }, runningMode: 'VIDEO', numHands: 1
-            });
-            if (session !== active) { detector.close(); return; }
-            active.detector = detector;
+            async function useDelegate(delegate) {
+                status.textContent = `Loading ${delegate} Hand Tracking…`;
+                const detector = await HandLandmarker.createFromOptions(fileset, {
+                    baseOptions: { modelAssetPath: modelURL, delegate }, runningMode: 'VIDEO', numHands: 1
+                });
+                if (session !== active) { closeDetector(detector); return false; }
+                active.detector = detector;
+                panel.dataset.delegate = delegate;
+                return true;
+            }
+            try {
+                if (!await useDelegate('GPU')) return;
+            } catch (error) {
+                if (session !== active) return;
+                console.warn('GPU hand tracking could not start. Trying CPU.', error);
+                if (!await useDelegate('CPU')) return;
+            }
             remember('on');
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
@@ -197,13 +215,25 @@ function install() {
             hint.hidden = false;
             const readGesture = makeGestureReader();
             let lastFrame = -1, lastDetection = -Infinity;
-            const update = now => {
+            const update = async now => {
                 if (session !== active) return;
                 if (now - lastDetection >= 70 && video.readyState >= 2 && video.currentTime !== lastFrame) {
                     lastDetection = now;
                     lastFrame = video.currentTime;
                     try {
-                        const points = detector.detectForVideo(video, now).landmarks[0];
+                        let points;
+                        try {
+                            points = active.detector.detectForVideo(video, now).landmarks[0];
+                        } catch (error) {
+                            if (panel.dataset.delegate !== 'GPU') throw error;
+                            console.warn('GPU hand detection failed. Switching to CPU.', error);
+                            closeDetector(active.detector);
+                            active.detector = null;
+                            delete panel.dataset.delegate;
+                            readGesture(null, now);
+                            if (await useDelegate('CPU')) active.frame = requestAnimationFrame(update);
+                            return;
+                        }
                         const { width, height } = canvas;
                         ctx.drawImage(video, 0, 0, width, height);
                         if (points) {
@@ -232,7 +262,10 @@ function install() {
                             ? `${cards[selected].querySelector('h3').textContent} · Swipe to choose an album. Hold a pinch to open it.`
                             : photoHint;
                         if (hint.textContent !== instruction) hint.textContent = instruction;
-                    } catch { stop('Hand Tracking Stopped', 'Enable Hand Controls to retry.'); return; }
+                    } catch {
+                        if (session === active) stop('Hand Tracking Stopped', 'Enable Hand Controls to retry.');
+                        return;
+                    }
                 }
                 active.frame = requestAnimationFrame(update);
             };

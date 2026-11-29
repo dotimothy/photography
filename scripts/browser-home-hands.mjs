@@ -12,6 +12,7 @@ try {
     await page.addInitScript(() => {
         const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         window.testStreams = [];
+        window.testDelegates = [];
         navigator.mediaDevices.getUserMedia = async constraints => {
             const stream = await acquire(constraints);
             window.testStreams.push(stream);
@@ -26,8 +27,11 @@ try {
             export const FilesetResolver = { forVisionTasks() {} };
             export const HandLandmarker = {
                 HAND_CONNECTIONS: [],
-                createFromOptions() {
+                createFromOptions(fileset, { baseOptions: { delegate } }) {
+                    window.testDelegates.push(delegate);
+                    if (delegate === 'GPU' && window.failGPUInit) throw Error('GPU unavailable');
                     return { close() {}, detectForVideo() {
+                        if (delegate === 'GPU' && window.failGPUFrame) throw Error('GPU context lost');
                         const hand = window.testHand;
                         if (!hand) return { landmarks: [] };
                         if (hand.swipe) hand.x = Math.min(0.85, hand.x + 0.085);
@@ -42,6 +46,10 @@ try {
     await page.goto(base + '/index.html?mode=3d', { waitUntil: 'domcontentloaded' });
     await page.locator('.hand-preview canvas').waitFor({ state: 'visible' });
     assert.equal(await page.evaluate(() => testStreams.length), 1);
+    assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU']);
+    await page.evaluate(() => { window.failGPUFrame = true; });
+    await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
+    assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU', 'CPU']);
     await page.evaluate(() => { window.testHand = { x: 0.2, swipe: true }; });
     await page.waitForFunction(() => document.querySelector('.hand-selected')?.dataset.gallery === 'food');
     await page.evaluate(() => { window.testHand = { x: 0.5, pinch: true }; });
@@ -60,6 +68,11 @@ try {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.portfolioHandControls);
     assert.equal(await page.evaluate(() => testStreams.length), 0);
+    await page.evaluate(() => { window.failGPUInit = true; window.portfolioHandControls.toggle(); });
+    await page.waitForFunction(() => document.querySelector('.hand-preview').dataset.delegate === 'CPU');
+    assert.deepEqual(await page.evaluate(() => testDelegates), ['GPU', 'CPU']);
+    assert.equal(await page.evaluate(() => testStreams.length), 1);
+    console.log('GPU is tried first and CPU takes over after GPU startup or frame-processing failure.');
     console.log('Homepage starts tracking, gestures select and open an album, one stream controls photos, and Stop Camera survives reload.');
 } finally {
     await browser.close();
