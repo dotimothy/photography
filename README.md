@@ -16,7 +16,13 @@ Choose **Galleries** to open the 2D gallery wall. This walkthrough enters Astron
 
 ![The gallery wall opens into the Astronomy grid. Selecting a star field opens the picture viewer, then the details panel shows its exposure settings.](docs/walkthroughs/gallery.gif)
 
-The portfolio requests camera access on arrival. Allow it to see the mirrored hand preview on the opening page. Swipe to choose an album and hold a thumb-and-index pinch to enter. Inside the album, swipe left or right to browse photos and pinch to open or close one. **Stop Camera** pauses tracking on the current page. Choose **Hand Controls** in the menu to restart it immediately. In **Settings → Controls**, toggle **Hand Tracking**, see its status and active backend, or change **Start On Homepage Load**. Automatic startup is enabled by default.
+### Navigate with your hands
+
+Allow webcam access on arrival, then point with your index finger. Pinch your thumb and index finger together and release to click. Keep them pinched while moving to scroll the page or rotate the 3D scene. The hand icon at the bottom left opens the mirrored preview, live tracking FPS, and **Stop Camera**.
+
+Open **More** (**Menu** on phones) → **Settings** → **Controls**. In an album, open its menu and choose **Settings** → **Controls**. **Tracking Engine** offers **Auto (GPU First)**, **GPU**, and **CPU**. Auto falls back to CPU if GPU tracking fails. **Gesture Mode** also offers **Album Shortcuts** for swiping between photos and holding a pinch to open one. Both preferences and **Start On Homepage Load** are saved on this device.
+
+Under **Webcam**, the default requests the highest resolution, then the highest frame rate at that size. With tracking on, the panel checks which resolutions the camera accepts. Choose a listed size or enter custom dimensions and a frame rate. The portfolio remembers your choice for that webcam. The readout shows the negotiated webcam mode alongside the measured tracking FPS.
 
 ### Explore About Me and the Gear Bag
 

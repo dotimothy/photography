@@ -1402,6 +1402,8 @@
 
 <body>
 
+    <button type="button" id="btn-hand-controls" class="hand-launcher" hidden></button>
+
     <!-- 3D MODE CONTAINER -->
     <div id="mode-3d"></div>
 
@@ -1544,9 +1546,6 @@
                     <i class="fas fa-envelope" aria-hidden="true"></i>
                 </a>
                 <hr class="controls-divider home-destinations">
-                <button type="button" class="icon-btn" id="btn-hand-controls" data-label="Hand Controls" aria-label="Hand Controls" aria-pressed="false">
-                    <i class="fas fa-hand-paper" aria-hidden="true"></i><span class="menu-value" aria-hidden="true">Off</span>
-                </button>
                 <button type="button" class="icon-btn" id="btn-open-inspector" data-label="AI Inspector" aria-label="AI Inspector" onclick="openPortfolioInspector()">
                     <i class="fas fa-search-plus" aria-hidden="true"></i>
                 </button>
@@ -1676,16 +1675,7 @@
                 </div>
 
                 <div class="settings-pane" id="settings-pane-controls">
-                    <label class="setting-row" for="hand-tracking-active">
-                        <span class="setting-label">Hand Tracking</span>
-                        <input type="checkbox" id="hand-tracking-active">
-                    </label>
-                    <p class="rendering-note" id="hand-tracking-status" role="status">Off</p>
-                    <label class="setting-row" for="hand-tracking-autostart">
-                        <span class="setting-label">Start On Homepage Load</span>
-                        <input type="checkbox" id="hand-tracking-autostart" checked>
-                    </label>
-                    <p class="rendering-note">Swipe left or right to browse. Hold a thumb-and-index pinch to open an album or to open or close a photo.</p>
+                    <div data-hand-settings></div>
                 </div>
 
                 <!-- Pane: Rendering -->
@@ -5653,7 +5643,7 @@
                     if (pointers.size === 2 && gesture.photoArea && cameraInspection && !cameraTravel && !cameraPhotoBusy) {
                         const [a, b] = [...pointers.values()];
                         gesture.pinch = { distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), focal: cameraZoom };
-                        canvas.setPointerCapture(event.pointerId);
+                        if (event.isTrusted) canvas.setPointerCapture(event.pointerId);
                     }
                     return;
                 }
@@ -5670,7 +5660,7 @@
                 // On touch displays the overview sits over a corner of the photo; a touch there steers the overview.
                 const map = cameraPointInRect(point, layout.map);
                 gesture.photoArea = !map && cameraPointInRect(point, layout.photoRect);
-                if (gesture.photoArea) canvas.setPointerCapture(event.pointerId);
+                if (gesture.photoArea && event.isTrusted) canvas.setPointerCapture(event.pointerId);
                 if (layout.live && gesture.photoArea) {
                     gesture.aim = { surface, layout, point, yaw: cameraAim.yaw, pitch: cameraAim.pitch,
                         fov: THREE.MathUtils.degToRad(cameraLiveCamera?.fov || 65) };
@@ -5678,7 +5668,7 @@
                 }
                 if (!map && (layout.crop >= 1 || !cameraPointInRect(point, layout.photoRect))) return;
                 gesture.pan = { surface, layout, point, center: { ...cameraPan }, map, photo: lastCameraPhoto };
-                canvas.setPointerCapture(event.pointerId);
+                if (event.isTrusted) canvas.setPointerCapture(event.pointerId);
                 canvas.style.cursor = map ? 'crosshair' : 'grabbing';
                 if (map) {
                     setCameraPan((point.x - layout.map.x) / layout.map.w, (point.y - layout.map.y) / layout.map.h);
