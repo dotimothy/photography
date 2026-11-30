@@ -204,6 +204,10 @@ try {
     await page.waitForFunction(() => !document.querySelector('[data-hand-hover]') && !document.querySelector('.hand-cursor'));
     await point(lx + 18, ly, false);
     assert.equal(await page.evaluate(() => launcherClicks), 0);
+    // Drift off the upper edge before pinching. The outline, cursor and click stay together.
+    await pinchSample(lx + 18, box.y - 12, 0.08);
+    assert.equal(await launcher.getAttribute('data-hand-hover'), '');
+    assert.deepEqual(await cursorPosition(), steady);
     // Closing the pinch nudges the fingertip off the button. Keep the hovered target.
     await pinchSample(lx + 28, ly, 0.01);
     assert.deepEqual(await cursorPosition(), steady);
@@ -230,7 +234,17 @@ try {
         assert.ok(buttons[1].x > buttons[0].x && buttons[2].y > buttons[0].y);
         assert.ok(buttons.every(b => Math.abs(b.width - buttons[0].width) < 1 && b.height === buttons[0].height));
     }
-    await aimAt(preview.getByRole('button', { name: 'One-Hand Tutorial' }));
+    const tutorial = preview.getByRole('button', { name: 'One-Hand Tutorial' });
+    const recenter = preview.getByRole('button', { name: 'Recenter Cursor' });
+    const first = await tutorial.boundingBox(), next = await recenter.boundingBox();
+    await point(first.x + first.width - 5, first.y + first.height / 2, false);
+    // The neighbour starts inside the sticky margin. Deliberate aim must reach it.
+    await point(next.x + 5, next.y + next.height / 2, false);
+    assert.equal(await recenter.getAttribute('data-hand-hover'), '');
+    await point(first.x + first.width / 2, first.y + first.height - 4, false);
+    // Finish a dwell just beyond the lower edge, in the gap between rows.
+    await pinchSample(first.x + first.width / 2, first.y + first.height + 3, 0.08);
+    assert.equal(await tutorial.getAttribute('data-hand-hover'), '');
     const guide = page.getByRole('dialog', { name: 'One-Hand Tutorial' });
     // The test browser requests reduced motion. Playback starts on request.
     await pinchControl(guide.getByRole('button', { name: 'Play Animation' }));

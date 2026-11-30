@@ -127,7 +127,7 @@ export function createHandPointer() {
     const tooltip = document.createElement('span');
     tooltip.className = 'hand-tooltip';
     cursor.append(tooltip);
-    let hover = null, buttonPinch = null;
+    let hover = null, buttonPinch = null, adjacentAim = null;
     const styled = new WeakSet([document]);
     let position, lastPointTime, press, choices, pair, grip, wrist, armed = false, middleArmed = false;
     let history = [], lastSeen = 0, missedFrame = false, steeringOrigin = null;
@@ -163,6 +163,7 @@ export function createHandPointer() {
             if (next) next.scroll = previous?.scroll;
             return;
         }
+        adjacentAim = null;
         function boundary(from, to, entering) {
             const target = from.target;
             const related = to?.doc === from.doc ? to.target : null;
@@ -177,6 +178,33 @@ export function createHandPointer() {
         }
         if (previous) boundary(previous, next, false);
         if (next) boundary(next, previous, true);
+    }
+
+    function keepButtonHover(x, y, now) {
+        const target = hover?.target;
+        if (!target?.matches(actionSelector) || target.matches(':disabled, [aria-disabled="true"], input[type="range"]') ||
+            !target.isConnected) return false;
+        const rect = target.getBoundingClientRect();
+        const local = capturedPoint(hover.doc, x, y);
+        const outside = Math.hypot(Math.max(rect.left - local.x, local.x - rect.right, 0),
+            Math.max(rect.top - local.y, local.y - rect.bottom, 0));
+        // Follow the finger normally inside the button. At its edge, keep the
+        // last valid cursor position through a small overshoot.
+        if (outside > 26) { adjacentAim = null; return false; }
+        const aimed = clickTarget(hitAt(x, y).element);
+        if (aimed === target || clickTarget(hitAt(position.x, position.y).element) !== target) {
+            adjacentAim = null;
+            return false;
+        }
+        if (aimed?.matches(actionSelector) && !aimed.matches(':disabled, [aria-disabled="true"]')) {
+            // Neighbouring controls can be closer together than the margin.
+            // Steady aim on the neighbour transfers hover, even on a small key.
+            if (adjacentAim?.target !== aimed) adjacentAim = { target: aimed, since: now };
+            if (dwell?.target === target) dwell.since += now - lastPointTime;
+            return now - adjacentAim.since < 160;
+        }
+        adjacentAim = null;
+        return true;
     }
 
     function closeChoices() {
@@ -368,6 +396,10 @@ export function createHandPointer() {
         const { element } = hitAt(aim.x, aim.y);
         const control = element?.closest(actionSelector);
         const surface = (!control || control.matches('.thumb, .nav-card')) && navigationSurface(element);
+        if (control && !surface) {
+            zoomAim = null;
+            return false;
+        }
         const anchor = zoomAim;
         // A curled pointing hand can look like a fist during an ordinary
         // pinch. Keep taps available on thumbnails, links and camera hotspots.
@@ -542,6 +574,10 @@ export function createHandPointer() {
                 x = dragging ? lock.x + dx : lock.x;
                 y = dragging ? lock.y + dy : lock.y;
             }
+        }
+        if (!buttonPinch && !press && position && keepButtonHover(x, y, now)) {
+            x = position.x;
+            y = position.y;
         }
         if (!position) position = { x, y };
         else {

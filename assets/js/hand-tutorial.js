@@ -1,6 +1,6 @@
 // Draw the fingertip gesture alongside the result it produces in the portfolio.
 const lessons = [
-    ['Point and select', 'Point at a control for one second. The ring fills and selects it. Move away to cancel. You can also pinch your thumb and index finger, then release to click.'],
+    ['Point and select', 'Point at a button until the ring fills to click. Small movements keep it highlighted. Move farther away to cancel, or pinch and release for a quicker click.'],
     ['Scroll and rotate', 'Point at an empty bottom corner to scroll down, or a top corner to scroll up. You can also pinch and drag to scroll. Use the same drag on the 3D camera or gear model to rotate it. Release to stop.'],
     ['Turn a page', 'Open your hand and sweep it sideways across the photo or About card. Swipe left for next or right for previous. Rest your hand before the next swipe.'],
     ['Zoom and pan', 'Aim at a photo or scene with an open hand, then make a fist to zoom in. Open it to zoom out. To pan, touch your thumb to your middle finger and drag.'],

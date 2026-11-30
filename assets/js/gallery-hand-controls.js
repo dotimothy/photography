@@ -36,7 +36,7 @@ function renderModel(container, model) {
 }
 
 const engineKey = 'portfolioHandEngine';
-const pointerHint = 'Point at a control for one second to select it. Move away before the ring fills to cancel.';
+const pointerHint = 'Point at a button until the ring fills to click. The cursor stays on it through small hand movements.';
 const oneHandHint = 'Aim at a photo or scene with an open hand, then make a fist to zoom in. Open it to zoom out. To pan, touch your thumb to your middle finger and drag.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
@@ -494,7 +494,7 @@ function install() {
             if (!await selectEngine()) return;
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
-            hint.textContent = 'Point and hold to select. Swipe an open hand left or right to browse. Pinch and drag to move.';
+            hint.textContent = pointerHint;
             hint.hidden = false;
             let lastFrame = -1;
             function measure(started) {
