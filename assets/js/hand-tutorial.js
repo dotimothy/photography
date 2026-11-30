@@ -3,7 +3,7 @@ const lessons = [
     ['Point and select', 'Point at a control for one second. The ring fills and selects it. Move away to cancel. You can also pinch your thumb and index finger, then release to click.'],
     ['Scroll and rotate', 'Point at an empty bottom corner to scroll down, or a top corner to scroll up. You can also pinch and drag to scroll. Use the same drag on the 3D camera or gear model to rotate it. Release to stop.'],
     ['Turn a page', 'Open your hand and sweep it sideways across the photo or About card. Swipe left for next or right for previous. Rest your hand before the next swipe.'],
-    ['Zoom and pan', 'Touch your thumb to your middle finger and keep them together. Spread your index finger to zoom in, or curl it inward to zoom out. Shift the touching fingertips to pan.'],
+    ['Zoom and pan', 'Aim at a photo or scene with an open hand, then make a fist to zoom in. Open it to zoom out. To pan, touch your thumb to your middle finger and drag.'],
     ['Choose and type', 'Point at a menu or field until the ring fills. Select options and keys the same way. Choose Done to apply your text.'],
 ];
 
@@ -24,15 +24,15 @@ function draw(canvas, photos, lesson, t) {
     ctx.clearRect(0, 0, 440, 196);
     ctx.fillStyle = '#0a1820';
     ctx.fillRect(0, 0, 440, 196);
-    const touch = lesson === 0 || lesson === 2 ? 0 : ramp(t, .12, .30) - ramp(t, .76, .87);
+    const touch = lesson === 0 || lesson === 2 || lesson === 3 ? 0 : ramp(t, .12, .30) - ramp(t, .76, .87);
     const move = ramp(t, .35, .66) - ramp(t, .88, 1);
     const zoom = lesson === 3;
-    const dx = zoom ? 13 * move : 0;
+    const curl = zoom ? move : 0;
     const dy = lesson === 1 ? -26 * move : 0;
-    const index = [94 + dx + (zoom ? 26 * move : 0), 49 + dy - (zoom ? 10 * move : 0)];
-    const middle = zoom ? [85 + dx, 81] : [120, 46];
-    const contact = zoom ? middle : index;
-    const thumb = [mix(49, contact[0], touch), mix(95, contact[1], touch)];
+    const index = [mix(94, 92, curl), mix(49 + dy, 119, curl)];
+    const middle = [mix(120, 111, curl), mix(46, 117, curl)];
+    const thumb = zoom ? [mix(49, 106, curl), mix(95, 124, curl)] :
+        [mix(49, index[0], touch), mix(95, index[1], touch)];
     ctx.lineCap = ctx.lineJoin = 'round';
     function line(points, color, width) {
         ctx.strokeStyle = color;
@@ -55,18 +55,19 @@ function draw(canvas, photos, lesson, t) {
     line([...palm,palm[0]], '#63848e', 2);
     const fingers = [
         [[73,131],[mix(55,62,touch),111],thumb],
-        [[87,111],[mix(88,index[0],.75),75 + dy * .5],index],
-        [[108,105],[113,zoom ? 67 : 73],middle],
-        [[130,108],[141,85],[137,73]], [[147,119],[158,100],[154,90]],
+        [[87,111],[mix(88,index[0],.75),75 + dy * .5 + 16 * curl],index],
+        [[108,105],[113,73 + 16 * curl],middle],
+        [[130,108],[141,85 + 8 * curl],[mix(137, 129, curl),mix(73, 120, curl)]],
+        [[147,119],[158,100 + 4 * curl],[mix(154, 145, curl),mix(90, 128, curl)]],
     ];
     fingers.forEach((finger,i) => {
-        const active = i === 0 || i === 1 || (zoom && i === 2);
+        const active = i === 0 || i === 1 || zoom;
         line(finger, active ? '#aadade' : '#526e79', active ? 6 : 5);
         dot(...finger[1], 3, '#678890');
     });
     dot(...index, 5, '#6ce8f4');
     dot(...thumb, 5, '#ffd38c');
-    if (touch > .9) { ctx.beginPath(); ctx.arc(...contact, 9, 0, Math.PI * 2); ctx.strokeStyle = '#ffd38c'; ctx.lineWidth = 2; ctx.stroke(); }
+    if (touch > .9) { ctx.beginPath(); ctx.arc(...index, 9, 0, Math.PI * 2); ctx.strokeStyle = '#ffd38c'; ctx.lineWidth = 2; ctx.stroke(); }
 
     ctx.restore();
 
@@ -106,7 +107,7 @@ function draw(canvas, photos, lesson, t) {
             ctx.fillText(key, 224 + i*43 + (i===3 ? 27 : 19),128);
         });
     }
-    const x = (lesson === 4 ? 286 : 313) + dx * 1.7 - (lesson === 0 ? 74*(1-ramp(t,0,.13)) : 0);
+    const x = (lesson === 4 ? 286 : 313) - (lesson === 0 ? 74*(1-ramp(t,0,.13)) : 0);
     const y = (lesson === 0 || lesson === 4 ? 114 : 125) + dy * 2;
     dot(x,y,6,touch > .9 ? '#ffd38c' : '#82edff');
     if (lesson === 0 && t >= .16 && t < .43) {

@@ -92,6 +92,29 @@ test('wrist drift and distance from the webcam leave one-hand aim, pan and zoom 
     assert.notEqual(after.cameraX, before.cameraX);
 });
 
+test('open palm and fist are distinct from an index pinch or pointing pose', () => {
+    const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.6, z: 0 }));
+    const pose = points => handPoint(points, 4 / 3, 900, 600).pose;
+    function bend(base, curled) {
+        const x = 0.5 + (base - 11) * 0.006;
+        for (let j = 0; j < 4; j++) {
+            const reach = curled ? [0, 0.05, 0.04, 0.01][j] : 0.035 * j;
+            hand[base + j] = { x, y: 0.52 - reach, z: curled && j > 1 ? -0.02 : 0 };
+        }
+    }
+    for (const base of [5, 9, 13, 17]) bend(base, false);
+    assert.equal(pose(hand), 'open');
+    bend(5, true);
+    hand[4] = { ...hand[8] };
+    assert.equal(pose(hand), null);
+    for (const base of [9, 13, 17]) bend(base, true);
+    assert.equal(pose(hand), 'closed');
+    const mirrored = hand.map(({ x, y, z }) => ({ x: 1 - 0.8 * x, y: 0.8 * y + 0.1, z: 0.8 * z }));
+    assert.equal(pose(mirrored), 'closed');
+    bend(5, false);
+    assert.equal(pose(hand), null);
+});
+
 test('camera discovers higher rates and restores the preferred 30 FPS or the supported fallback', async () => {
     const { openHandCamera } = await import('../assets/js/hand-camera.js');
     const modes = [

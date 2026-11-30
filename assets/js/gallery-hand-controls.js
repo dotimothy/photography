@@ -37,7 +37,7 @@ function renderModel(container, model) {
 
 const engineKey = 'portfolioHandEngine';
 const pointerHint = 'Point at a control for one second to select it. Move away before the ring fills to cancel.';
-const oneHandHint = 'Hold thumb to middle finger. Spread your index finger to zoom in or curl it toward your thumb to zoom out. Shift the pinched fingertips to pan.';
+const oneHandHint = 'Aim at a photo or scene with an open hand, then make a fist to zoom in. Open it to zoom out. To pan, touch your thumb to your middle finger and drag.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
 function savedEngine() {

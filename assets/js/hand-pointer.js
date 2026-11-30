@@ -7,6 +7,26 @@ function edge(value, size) {
     return Math.max(0, Math.min(size - 1, value));
 }
 
+// Compare fingertip reach with the length of the bent finger, independent of
+// camera distance and hand orientation. A pointing finger or pinch alone is
+// insufficient evidence of a whole-hand change.
+function zoomPose(points, aspect, palm) {
+    const length = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y, ((a.z ?? 0) - (b.z ?? 0)) * aspect);
+    const reaches = [5, 9, 13, 17].map(base => {
+        const joints = points.slice(base, base + 4);
+        if (joints.length !== 4 || !joints.every(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))) return NaN;
+        const [mcp, pip, dip, tip] = joints;
+        const arc = length(mcp, pip) + length(pip, dip) + length(dip, tip);
+        return arc > palm * 0.25 ? length(mcp, tip) / arc : NaN;
+    });
+    const [index, ...outer] = reaches;
+    if (!reaches.every(Number.isFinite)) return null;
+    const median = outer.sort((a, b) => a - b)[1];
+    if (index > 0.84 && median > 0.88) return 'open';
+    if (index < 0.74 && median < 0.68) return 'closed';
+    return null;
+}
+
 export function handPoint(points, aspect, width, height, calibration = defaultCalibration) {
     if (![0, 4, 5, 8, 9, 12, 17].every(i => Number.isFinite(points?.[i]?.x) && Number.isFinite(points[i].y))) return null;
     const distance = (a, b) => Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y);
@@ -23,7 +43,7 @@ export function handPoint(points, aspect, width, height, calibration = defaultCa
         // Two-hand gestures use the physical distance between the hands.
         cameraX: (0.76 - tip.x) * width / 0.52, cameraY: (tip.y - 0.2) * height / 0.6,
         gap: distance(4, 8) / palm, middleGap: distance(4, 12) / palm,
-        wrist: points[0] };
+        pose: zoomPose(points, aspect, palm), wrist: points[0] };
 }
 
 function inFrame(frame, x, y) {
@@ -113,6 +133,7 @@ export function createHandPointer() {
     let history = [], lastSeen = 0, missedFrame = false, steeringOrigin = null;
     let dwell = null, lastSelection = null;
     const swipe = createHandSwipe();
+    let zoomAim = null;
 
     function cancelDwell() {
         dwell = null;
@@ -314,7 +335,7 @@ export function createHandPointer() {
         buttonPinch = null;
         cursor.remove();
         cursor.classList.remove('two-hands', 'transforming', 'pinched');
-        pair = grip = null;
+        pair = grip = zoomAim = null;
         history = [];
         missedFrame = false;
         press = position = wrist = null;
@@ -335,6 +356,50 @@ export function createHandPointer() {
             gesture.y += dy;
             if (scale !== 1) gesture.span = span;
         }
+    }
+
+    function updatePoseZoom(track, x, y, now) {
+        const pose = track.last.pose;
+        if (zoomAim && now - zoomAim.seen > 800) zoomAim = null;
+        if (!pose) return false;
+
+        // Sample the surface at the displayed cursor before the index moves.
+        const aim = position ?? { x, y };
+        const { element } = hitAt(aim.x, aim.y);
+        const control = element?.closest(actionSelector);
+        const surface = (!control || control.matches('.thumb, .nav-card')) && navigationSurface(element);
+        const anchor = zoomAim;
+        // A curled pointing hand can look like a fist during an ordinary
+        // pinch. Keep taps available on thumbnails, links and camera hotspots.
+        const tapTarget = control || (element?.matches(sceneSelector) && element.style.cursor === 'pointer');
+        if (tapTarget && !anchor && pose === 'closed') return false;
+        if (pose !== track.previous.pose) {
+            // Wait for a second frame before committing either a zoom or an
+            // incidental thumb/index press on the first frame of a fist.
+            return Boolean(surface && (pose === 'closed' || anchor?.pose === 'closed'));
+        }
+        if (anchor && anchor.pose !== pose && anchor.surface.isConnected &&
+            navigationSurface(hitAt(anchor.x, anchor.y).element) === anchor.surface) {
+            reset(true);
+            position = { x: anchor.x, y: anchor.y };
+            lastPointTime = now;
+            showCursor(position.x, position.y);
+            const local = capturedPoint(anchor.surface.ownerDocument, anchor.x, anchor.y);
+            moveSurface(anchor.surface, { ...local, dx: 0, dy: 0, scale: pose === 'closed' ? 1.6 : 1 / 1.6 });
+            zoomAim = { ...anchor, pose, seen: now };
+            return true;
+        }
+        if (surface && pose === 'closed' && (press || grip || buttonPinch)) reset(true);
+        zoomAim = surface ? { surface, ...aim, pose, seen: now } : null;
+        if (zoomAim && pose === 'closed') {
+            position = { x: aim.x, y: aim.y };
+            lastPointTime = now;
+            showCursor(aim.x, aim.y);
+            armed = false;
+            cancelDwell();
+            return true;
+        }
+        return false;
     }
 
     function updatePair(a, b, pinchClosed, pinchOpen) {
@@ -371,6 +436,7 @@ export function createHandPointer() {
     function update(hands, aspect, calibration = defaultCalibration, cursorOrigin) {
         const now = performance.now();
         const measured = hands.map(hand => handPoint(hand, aspect, innerWidth, innerHeight, calibration)).filter(Boolean);
+        if (measured.length !== 1) zoomAim = null;
         if (!measured.length) {
             swipe.update(null);
             missedFrame = true;
@@ -436,12 +502,10 @@ export function createHandPointer() {
         const shiftY = (steeringOrigin.offsetY + (wrist.y - steeringOrigin.y) * 2.5) * innerHeight;
         x += shiftX; y += shiftY;
         gripX += shiftX; gripY += shiftY;
-        // Anchor on the thumb/middle grip so curling the index finger only zooms.
-        // A minimum span keeps small landmark errors from jumping the scale near contact.
-        const span = Math.max(0.28, gap);
+        if (points.length === 1 && updatePoseZoom(history[0], x, y, now)) return;
         if (grip) {
             if (middleGap > defaultCalibration.open || !grip.surface.isConnected) reset(true);
-            else transform(grip, gripX + grip.offsetX, gripY + grip.offsetY, span, 0.07);
+            else transform(grip, gripX + grip.offsetX, gripY + grip.offsetY, 1, 0.07);
             return;
         }
         // Curling the index finger can move its tip a button-height before contact.
@@ -502,11 +566,11 @@ export function createHandPointer() {
         if (!press && !buttonPinch && middleArmed && middleGap < defaultCalibration.closed && gap > pinchOpen) {
             const surface = navigationSurface(hit.element);
             if (surface) {
-                grip = { surface, ...capturedPoint(hit.doc, position.x, position.y), span,
+                grip = { surface, ...capturedPoint(hit.doc, position.x, position.y), span: 1,
                     offsetX: position.x - gripX, offsetY: position.y - gripY };
                 setHover(null);
                 closeChoices();
-                transform(grip, position.x, position.y, span, 0.07);
+                transform(grip, position.x, position.y, 1, 0.07);
                 return;
             }
         }

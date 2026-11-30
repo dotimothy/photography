@@ -81,7 +81,18 @@ try {
                                 points[8] = { ...tip };
                                 points[4] = { x: tip.x + (hand.thumbOffset ?? (hand.pinch ? 0.01 : 0.08)), y: tip.y };
                                 points[12] = { x: points[4].x + (hand.middle ? 0.01 : 0.09), y: tip.y };
-                                if (hand.spread !== undefined) points[8].x = points[4].x - hand.spread;
+                                if (hand.pose) {
+                                    for (const base of [5, 9, 13, 17]) {
+                                        const knuckle = points[base];
+                                        const end = base === 5 ? tip : { x: knuckle.x, y: knuckle.y - 0.11 };
+                                        for (let joint = 1; joint <= 3; joint++) {
+                                            const reach = hand.pose === 'closed' ? [0, 0.55, 0.38, 0.10][joint] : joint / 3;
+                                            points[base + joint] = { x: knuckle.x + (end.x - knuckle.x) * reach,
+                                                y: knuckle.y + (end.y - knuckle.y) * reach };
+                                        }
+                                    }
+                                    if (hand.pose === 'closed') points[4] = { ...points[8] };
+                                }
                                 if (window.injectBadLandmarks) {
                                     window.injectBadLandmarks = false;
                                     points[8].y += 0.12;
@@ -129,15 +140,21 @@ try {
     assert.equal(await launcher.getAttribute('aria-expanded'), 'false');
     const box = await launcher.boundingBox();
     assert.ok(box.x < 25 && box.y + box.height > 770);
-    async function point(x, y, pinch, middle = false, spread) {
-        await page.evaluate(({x,y,pinch,middle,spread}) => {
-            window.testHand = { x: 0.5, cursor: { x, y }, pinch, middle, spread };
-        }, {x,y,pinch,middle,spread});
+    async function point(x, y, pinch, middle = false) {
+        await page.evaluate(({x,y,pinch,middle}) => {
+            window.testHand = { x: 0.5, cursor: { x, y }, pinch, middle };
+        }, {x,y,pinch,middle});
         await page.waitForFunction(({ x, y, pinch }) => {
             const cursor = document.querySelector('.hand-cursor');
             return window.detectedTestHand === window.testHand && window.handFrameCount >= 2 && cursor?.classList.contains('pinched') === pinch &&
                 Math.hypot(parseFloat(cursor.style.left) - Math.max(0, Math.min(innerWidth - 1, x)), parseFloat(cursor.style.top) - Math.max(0, Math.min(innerHeight - 1, y))) < 3;
         }, { x, y, pinch: pinch || middle });
+    }
+    async function handPose(x, y, pose) {
+        await page.evaluate(({ x, y, pose }) => {
+            window.testHand = { x: 0.5, cursor: { x, y }, pose };
+        }, { x, y, pose });
+        await page.waitForFunction(() => window.detectedTestHand === window.testHand && window.handFrameCount >= 4);
     }
     async function pinchControl(locator) {
         await locator.scrollIntoViewIfNeeded();
@@ -201,6 +218,18 @@ try {
     const preview = page.locator('.hand-preview');
     const previewRect = await preview.boundingBox();
     assert.ok(previewRect.width >= 350 && previewRect.x + previewRect.width <= 390);
+    for (const width of [1024, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const buttons = await preview.locator('.hand-preview-actions button').evaluateAll(nodes =>
+            nodes.map(node => node.getBoundingClientRect().toJSON()));
+        assert.equal(buttons.length, 4);
+        assert.equal(buttons[0].x, buttons[2].x);
+        assert.equal(buttons[1].x, buttons[3].x);
+        assert.equal(buttons[0].y, buttons[1].y);
+        assert.equal(buttons[2].y, buttons[3].y);
+        assert.ok(buttons[1].x > buttons[0].x && buttons[2].y > buttons[0].y);
+        assert.ok(buttons.every(b => Math.abs(b.width - buttons[0].width) < 1 && b.height === buttons[0].height));
+    }
     await aimAt(preview.getByRole('button', { name: 'One-Hand Tutorial' }));
     const guide = page.getByRole('dialog', { name: 'One-Hand Tutorial' });
     // The test browser requests reduced motion. Playback starts on request.
@@ -339,8 +368,9 @@ try {
     const photoContainer = album.locator('#full-image-container');
     const selectedIndex = await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
     await point(cx, cy, false);
-    await point(cx, cy, false, true);
-    await point(cx + 12, cy, false, true, 0.14);
+    await handPose(cx, cy, 'open');
+    assert.equal(await photoContainer.evaluate(el => el.isZoomed()), false);
+    await handPose(cx, cy, 'closed');
     assert.ok(await photoContainer.evaluate(el => el.isZoomed()));
     await point(cx, cy, false);
     await point(cx, cy, true);
@@ -349,12 +379,9 @@ try {
     await sweep(cx, cy, 1);
     assert.equal(await photoIndex(), selectedIndex);
     await point(cx + 12, cy, false);
-    await point(cx + 12, cy, false, true);
-    await point(cx + 12, cy, false, true, 0.02);
+    await handPose(cx + 12, cy, 'closed');
+    await handPose(cx + 12, cy, 'open');
     assert.equal(await photoContainer.evaluate(el => el.isZoomed()), false);
-    // Release the middle finger while the index is still curled. It must not start a click or swipe.
-    await page.evaluate(() => { window.testHand = { ...window.testHand, middle: false }; });
-    await page.waitForFunction(() => !document.querySelector('.hand-cursor.pinched'));
     await point(cx + 12, cy, false);
     assert.equal(await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex), selectedIndex);
     await pinchControl(launcher);
@@ -439,15 +466,19 @@ try {
     const beforeZoom = await distance();
     const initialTarget = await page.evaluate(() => controls.target.toArray());
     await point(180, 420, false);
-    await point(180, 420, false, true);
-    const gripDistance = await distance();
-    await point(180, 420, false, true, 0.084);
-    assert.ok(Math.abs(await distance() - gripDistance) < 1e-7);
-    await point(180, 420, false, true, 0.13);
-    assert.ok(await distance() < beforeZoom * 0.85);
+    await handPose(180, 420, 'open');
+    assert.ok(Math.abs(await distance() - beforeZoom) < 1e-7);
+    await handPose(180, 420, 'closed');
+    const zoomedIn = await distance();
+    assert.ok(zoomedIn < beforeZoom * 0.85);
+    await handPose(180, 420, 'closed');
+    assert.ok(Math.abs(await distance() - zoomedIn) < 1e-7);
     assert.deepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
-    await point(202, 390, false, true, 0.07);
-    assert.ok(await distance() > beforeZoom * 1.05);
+    await handPose(180, 420, 'open');
+    assert.ok(Math.abs(await distance() - beforeZoom) < 1e-7);
+    await point(180, 420, false);
+    await point(180, 420, false, true);
+    await point(202, 390, false, true);
     assert.notDeepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
     await point(202, 390, false);
 
