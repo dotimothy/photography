@@ -80,7 +80,9 @@ def customize_gallery_app(source, title, has_selects=False):
     source = source.replace(anchor, anchor + """
         overlay.addEventListener('portfolio-hand-transform', ({ detail: { x, y, dx, dy, scale } }) => {
             const rect = overlay.getBoundingClientRect();
-            const next = clamp(zoomLevel * scale, 1, 5);
+            // A sequence of ratios can return a few ulps above 1. Restore swipe at native scale.
+            const requested = zoomLevel * scale;
+            const next = requested <= 1 + 1e-9 ? 1 : Math.min(5, requested);
             const ratio = next / zoomLevel;
             pannedX = pannedX * ratio + (x - rect.left - rect.width / 2) * (1 - ratio) + dx;
             pannedY = pannedY * ratio + (y - rect.top - rect.height / 2) * (1 - ratio) + dy;

@@ -94,7 +94,7 @@ test('wrist drift and distance from the webcam leave one-hand aim, pan and zoom 
 
 test('open palm and fist are distinct from an index pinch or pointing pose', () => {
     const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.6, z: 0 }));
-    const pose = points => handPoint(points, 4 / 3, 900, 600).pose;
+    const curl = points => handPoint(points, 4 / 3, 900, 600).curl;
     function bend(base, curled) {
         const x = 0.5 + (base - 11) * 0.006;
         for (let j = 0; j < 4; j++) {
@@ -103,16 +103,20 @@ test('open palm and fist are distinct from an index pinch or pointing pose', () 
         }
     }
     for (const base of [5, 9, 13, 17]) bend(base, false);
-    assert.equal(pose(hand), 'open');
+    assert.equal(curl(hand), 0);
+    // Partially curl just the index on the way into a pinch.
+    const slightlyBent = { ...hand[8], y: hand[7].y + 0.009 };
+    hand[8] = slightlyBent;
+    assert.equal(curl(hand), 0);
     bend(5, true);
     hand[4] = { ...hand[8] };
-    assert.equal(pose(hand), null);
+    assert.equal(curl(hand), null);
     for (const base of [9, 13, 17]) bend(base, true);
-    assert.equal(pose(hand), 'closed');
+    assert.equal(curl(hand), 1);
     const mirrored = hand.map(({ x, y, z }) => ({ x: 1 - 0.8 * x, y: 0.8 * y + 0.1, z: 0.8 * z }));
-    assert.equal(pose(mirrored), 'closed');
+    assert.equal(curl(mirrored), 1);
     bend(5, false);
-    assert.equal(pose(hand), null);
+    assert.equal(curl(hand), null);
 });
 
 test('camera discovers higher rates and restores the preferred 30 FPS or the supported fallback', async () => {

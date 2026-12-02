@@ -5,7 +5,8 @@ export function navigationSurface(element) {
 
 function moveGalleryWall(surface, { dx, dy, scale, x, y }) {
     const oldScale = Number(surface.dataset.handZoom || 1);
-    const zoom = Math.max(1, Math.min(4, oldScale * scale));
+    const requested = oldScale * scale;
+    const zoom = requested <= 1 + 1e-9 ? 1 : Math.min(4, requested);
     const ratio = zoom / oldScale;
     if (ratio !== 1) {
         surface.dataset.handZoom = zoom;

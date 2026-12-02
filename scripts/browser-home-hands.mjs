@@ -81,17 +81,20 @@ try {
                                 points[8] = { ...tip };
                                 points[4] = { x: tip.x + (hand.thumbOffset ?? (hand.pinch ? 0.01 : 0.08)), y: tip.y };
                                 points[12] = { x: points[4].x + (hand.middle ? 0.01 : 0.09), y: tip.y };
-                                if (hand.pose) {
+                                if (hand.curl !== undefined) {
+                                    // Bend the final joint back toward the palm. Keep total finger length constant.
+                                    const reach = hand.curl === 0 ? 1 : 0.94 - 0.5 * hand.curl;
+                                    const bend = (1 + reach) / 2;
                                     for (const base of [5, 9, 13, 17]) {
                                         const knuckle = points[base];
                                         const end = base === 5 ? tip : { x: knuckle.x, y: knuckle.y - 0.11 };
                                         for (let joint = 1; joint <= 3; joint++) {
-                                            const reach = hand.pose === 'closed' ? [0, 0.55, 0.38, 0.10][joint] : joint / 3;
-                                            points[base + joint] = { x: knuckle.x + (end.x - knuckle.x) * reach,
-                                                y: knuckle.y + (end.y - knuckle.y) * reach };
+                                            const fraction = [0, bend / 2, bend, reach][joint];
+                                            points[base + joint] = { x: knuckle.x + (end.x - knuckle.x) * fraction,
+                                                y: knuckle.y + (end.y - knuckle.y) * fraction };
                                         }
                                     }
-                                    if (hand.pose === 'closed') points[4] = { ...points[8] };
+                                    if (hand.curl === 1) points[4] = { ...points[8] };
                                 }
                                 if (window.injectBadLandmarks) {
                                     window.injectBadLandmarks = false;
@@ -150,10 +153,10 @@ try {
                 Math.hypot(parseFloat(cursor.style.left) - Math.max(0, Math.min(innerWidth - 1, x)), parseFloat(cursor.style.top) - Math.max(0, Math.min(innerHeight - 1, y))) < 3;
         }, { x, y, pinch: pinch || middle });
     }
-    async function handPose(x, y, pose) {
-        await page.evaluate(({ x, y, pose }) => {
-            window.testHand = { x: 0.5, cursor: { x, y }, pose };
-        }, { x, y, pose });
+    async function handPose(x, y, curl) {
+        await page.evaluate(({ x, y, curl }) => {
+            window.testHand = { x: 0.5, cursor: { x, y }, curl };
+        }, { x, y, curl });
         await page.waitForFunction(() => window.detectedTestHand === window.testHand && window.handFrameCount >= 4);
     }
     async function pinchControl(locator) {
@@ -382,10 +385,27 @@ try {
     const photoContainer = album.locator('#full-image-container');
     const selectedIndex = await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
     await point(cx, cy, false);
-    await handPose(cx, cy, 'open');
+    await handPose(cx, cy, 0);
     assert.equal(await photoContainer.evaluate(el => el.isZoomed()), false);
-    await handPose(cx, cy, 'closed');
-    assert.ok(await photoContainer.evaluate(el => el.isZoomed()));
+    await photoContainer.evaluate(el => {
+        window.photoZoomSteps = [];
+        el.addEventListener('portfolio-hand-transform', e => window.photoZoomSteps.push(e.detail.scale));
+    });
+    async function expectPhotoScale(scale) {
+        await page.waitForFunction(target => {
+            const doc = document.querySelector('#exhibit-iframe').contentDocument;
+            const photo = doc.querySelector('#full-image-container img');
+            return Math.abs(new DOMMatrix(getComputedStyle(photo).transform).a - target) < 1e-6;
+        }, scale);
+        assert.equal(await photoContainer.evaluate(el => el.isZoomed()), scale > 1);
+    }
+    // Intermediate positions and a mid-gesture reversal follow the same straight line.
+    for (const curl of [0.25, 0.75, 0.5, 1]) {
+        await handPose(cx, cy, curl);
+        await expectPhotoScale(1 + 0.6 * curl);
+    }
+    const steps = await photoContainer.evaluate(() => window.photoZoomSteps);
+    assert.ok(steps.every(step => step <= 1.12 + 1e-6 && step >= 1 / 1.12 - 1e-6));
     await point(cx, cy, false);
     await point(cx, cy, true);
     await point(cx - 65, cy, true);
@@ -393,9 +413,9 @@ try {
     await sweep(cx, cy, 1);
     assert.equal(await photoIndex(), selectedIndex);
     await point(cx + 12, cy, false);
-    await handPose(cx + 12, cy, 'closed');
-    await handPose(cx + 12, cy, 'open');
-    assert.equal(await photoContainer.evaluate(el => el.isZoomed()), false);
+    await handPose(cx + 12, cy, 1);
+    await handPose(cx + 12, cy, 0);
+    await expectPhotoScale(1);
     await point(cx + 12, cy, false);
     assert.equal(await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex), selectedIndex);
     await pinchControl(launcher);
@@ -480,16 +500,17 @@ try {
     const beforeZoom = await distance();
     const initialTarget = await page.evaluate(() => controls.target.toArray());
     await point(180, 420, false);
-    await handPose(180, 420, 'open');
+    await handPose(180, 420, 0);
     assert.ok(Math.abs(await distance() - beforeZoom) < 1e-7);
-    await handPose(180, 420, 'closed');
+    await handPose(180, 420, 1);
+    await page.waitForFunction(d => Math.abs(camera.position.distanceTo(controls.target) - d / 1.6) < 1e-7, beforeZoom);
     const zoomedIn = await distance();
     assert.ok(zoomedIn < beforeZoom * 0.85);
-    await handPose(180, 420, 'closed');
+    await handPose(180, 420, 1);
     assert.ok(Math.abs(await distance() - zoomedIn) < 1e-7);
     assert.deepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
-    await handPose(180, 420, 'open');
-    assert.ok(Math.abs(await distance() - beforeZoom) < 1e-7);
+    await handPose(180, 420, 0);
+    await page.waitForFunction(d => Math.abs(camera.position.distanceTo(controls.target) - d) < 1e-7, beforeZoom);
     await point(180, 420, false);
     await point(180, 420, false, true);
     await point(202, 390, false, true);

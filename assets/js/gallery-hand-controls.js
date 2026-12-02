@@ -37,7 +37,7 @@ function renderModel(container, model) {
 
 const engineKey = 'portfolioHandEngine';
 const pointerHint = 'Point at a button until the ring fills to click. The cursor stays on it through small hand movements.';
-const oneHandHint = 'Aim at a photo or scene with an open hand, then make a fist to zoom in. Open it to zoom out. To pan, touch your thumb to your middle finger and drag.';
+const oneHandHint = 'Aim at a photo or scene. Slowly close your hand to zoom in, or open it to zoom out. Hold any pose to keep that zoom. To pan, touch your thumb to your middle finger and drag.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
 function savedEngine() {
