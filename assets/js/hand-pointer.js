@@ -102,6 +102,22 @@ function clickTarget(element) {
     return element?.closest(actionSelector) || element;
 }
 
+// Enlarge the hand-only hit area using the visible pixels around a near miss.
+// Leave gaps between competing controls available for cancelling a selection.
+const assistOffsets = [[0, -14], [14, 0], [0, 14], [-14, 0], [-10, -10], [10, -10], [10, 10], [-10, 10]];
+function nearbyControl(hit, position) {
+    let candidate = null;
+    for (const [dx, dy] of assistOffsets) {
+        const x = position.x + dx, y = position.y + dy;
+        const sample = hitAt(x, y);
+        const target = sample.element?.closest(actionSelector);
+        if (sample.doc !== hit.doc || !target || target.matches(':disabled, [aria-disabled="true"], input[type="range"]')) continue;
+        if (candidate && target !== candidate.target) return null;
+        candidate ??= { target, hit: sample, x, y };
+    }
+    return candidate;
+}
+
 function scrollContainer(element) {
     const doc = element.ownerDocument;
     for (let node = element; node; node = node.parentElement) {
@@ -137,7 +153,7 @@ export function createHandPointer() {
     let history = [], lastSeen = 0, missedFrame = false, steeringOrigin = null;
     let dwell = null, lastSelection = null;
     const swipe = createHandSwipe();
-    let zoomAim = null;
+    let zoomAim = null, lastAssistCheck = -Infinity;
 
     function cancelDwell() {
         dwell = null;
@@ -302,9 +318,19 @@ export function createHandPointer() {
         const { x, y } = position;
         if (lastSelection && Math.hypot(x - lastSelection.x, y - lastSelection.y) > 22 &&
             (target !== lastSelection.target || scene || target.matches('input[type="range"]'))) lastSelection = null;
-        if (lastSelection || target.matches(':disabled, [aria-disabled="true"]') || buttonPinch) {
+        if (lastSelection || target.matches(':disabled, [aria-disabled="true"]')) {
             cancelDwell();
             return;
+        }
+        // Keep earned dwell time during an unfinished pinch. Small changes in
+        // thumb position while pointing can otherwise keep restarting the ring.
+        if (buttonPinch) {
+            if (dwell?.target === target) dwell.pausedAt ??= now;
+            return;
+        }
+        if (dwell?.pausedAt !== undefined) {
+            dwell.since += now - dwell.pausedAt;
+            delete dwell.pausedAt;
         }
         if (!target.matches(actionSelector) && !scene) {
             const scroll = hover.scroll ??= scrollContainer(target);
@@ -415,7 +441,10 @@ export function createHandPointer() {
         const elapsed = Math.min(now - anchor.seen, 50);
         anchor.seen = now;
         zoomAim = anchor;
-        if (Math.abs(curl - anchor.target) >= 0.035 || curl === 0 || curl === 1) anchor.target = curl;
+        // Require a deliberate curl to take over pointing, then follow small
+        // changes throughout the linear zoom gesture.
+        const curlThreshold = anchor.active ? 0.035 : 0.14;
+        if (Math.abs(curl - anchor.target) >= curlThreshold || (anchor.active && (curl === 0 || curl === 1))) anchor.target = curl;
         if (!anchor.active && anchor.target === anchor.applied && curl < 0.95) {
             anchor.x = aim.x;
             anchor.y = aim.y;
@@ -493,7 +522,7 @@ export function createHandPointer() {
         if (missedFrame) {
             // A missed frame pauses the countdown. Only time spent on the
             // same visible control with a tracked hand counts toward selection.
-            if (dwell) dwell.since += now - lastSeen;
+            if (dwell && dwell.pausedAt === undefined) dwell.since += now - lastSeen;
             // Resume a short dropout only if the same pinch is still visibly held.
             // Seeing an open hand after a gap must never dispatch a release click.
             if (now - lastSeen > 220 || pair || (buttonPinch && !press) ||
@@ -557,7 +586,7 @@ export function createHandPointer() {
         const hoverTarget = hover?.target;
         if (!press && !buttonPinch && armed && (hoverTarget?.matches(actionSelector) ||
             (hoverTarget?.matches(sceneSelector) && hoverTarget.style.cursor === 'pointer')) &&
-            (hover.openGap - gap > 0.045 || gap < pinchClosed)) {
+            (hover.openGap - gap > Math.max(0.065, hover.openGap * 0.10) || gap < pinchClosed)) {
             buttonPinch = { x: position.x, y: position.y, target: hover.target, minGap: gap,
                 progressedAt: now, tipX: x, tipY: y };
         }
@@ -606,7 +635,18 @@ export function createHandPointer() {
             }
         }
         lastPointTime = now;
-        const hit = hitAt(position.x, position.y);
+        let hit = hitAt(position.x, position.y);
+        const settled = Math.hypot(x - position.x, y - position.y) < 9;
+        if (hit.element && settled && !press && !buttonPinch && gap > pinchClosed &&
+            !hit.element.closest(actionSelector) && !(hit.element.matches(sceneSelector) && hit.element.style.cursor === 'pointer') &&
+            now - lastAssistCheck >= 100) {
+            lastAssistCheck = now;
+            const nearby = nearbyControl(hit, position);
+            if (nearby) {
+                position = { x: nearby.x, y: nearby.y };
+                hit = nearby.hit;
+            }
+        }
         if (!hit.element || (press && !press.element.isConnected)) { reset(); return; }
         showCursor(position.x, position.y);
         if (middleGap > 0.48) middleArmed = true;

@@ -265,6 +265,20 @@ try {
     const menu = page.locator('#btn-controls-toggle');
     const homeMenuBox = await menu.boundingBox();
     const menuX = homeMenuBox.x + homeMenuBox.width / 2, menuY = homeMenuBox.y + homeMenuBox.height / 2;
+    // Acquire Menu from the empty margin, without first touching the button.
+    const nearMenuY = homeMenuBox.y + homeMenuBox.height + 9;
+    await pinchSample(menuX, nearMenuY, 0.08);
+    await page.waitForFunction(() => document.getElementById('btn-controls-toggle').hasAttribute('data-hand-hover') &&
+        parseFloat(document.querySelector('.hand-cursor').style.getPropertyValue('--hand-dwell')) > 0.2);
+    // A thumb twitch and an unfinished pinch keep the earned progress.
+    for (const gap of [0.075, 0.055, 0.08]) {
+        await pinchSample(menuX, nearMenuY, gap);
+        assert.ok(await page.locator('.hand-cursor').evaluate(el =>
+            el.classList.contains('dwelling') && parseFloat(el.style.getPropertyValue('--hand-dwell')) >= 0.2));
+    }
+    await page.waitForFunction(() => document.getElementById('btn-controls-toggle').getAttribute('aria-expanded') === 'true');
+    await pinchControl(menu);
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     await point(menuX, menuY, false);
     // Open a half-finished pinch and point away without activating the button.
     await pinchSample(menuX, menuY + 30, 0.055);
@@ -399,6 +413,10 @@ try {
         }, scale);
         assert.equal(await photoContainer.evaluate(el => el.isZoomed()), scale > 1);
     }
+    // Resting finger movement while aiming must not capture the photo for zoom.
+    await handPose(cx, cy, 0.08);
+    await expectPhotoScale(1);
+    assert.deepEqual(await photoContainer.evaluate(() => window.photoZoomSteps), []);
     // Intermediate positions and a mid-gesture reversal follow the same straight line.
     for (const curl of [0.25, 0.75, 0.5, 1]) {
         await handPose(cx, cy, curl);
