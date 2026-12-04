@@ -2952,10 +2952,10 @@
                 controlsContainer.classList.toggle('expanded', open);
                 btnControlsToggle.setAttribute('aria-expanded', String(open));
                 btnControlsToggle.querySelector('i').className = open ? 'fas fa-times' : 'fas fa-bars';
-                btnControlsToggle.querySelector('.mobile-control-label').textContent = open ? 'Close' : 'Menu';
-                btnControlsToggle.querySelector('.desktop-control-label').textContent = open ? 'Close' : 'More';
-                btnControlsToggle.setAttribute('aria-label', open ? 'Close Menu' :
-                    (matchMedia('(min-width: 769px) and (pointer: fine)').matches ? 'More' : 'Menu'));
+                const menuLabel = open ? 'Close Menu' : 'Menu';
+                for (const label of btnControlsToggle.querySelectorAll('.mobile-control-label, .desktop-control-label')) label.textContent = menuLabel;
+                btnControlsToggle.setAttribute('aria-label', menuLabel);
+                btnControlsToggle.title = menuLabel;
             };
             const closeControls = () => setControls(false);
             closeControls();

@@ -114,6 +114,7 @@ try {
                                 const reach = Math.min(1, Math.max(0, (t - 180) / 280), Math.max(0, (730 - t) / 220));
                                 for (const p of points) p.x += hand.sweep * 0.16 * reach;
                             }
+                            if (hand.shift) for (const p of points) { p.x += hand.shift.x; p.y += hand.shift.y; }
                             return points;
                         });
                         return { landmarks };
@@ -179,6 +180,30 @@ try {
         }, { x, y, thumbOffset });
         await page.waitForFunction(() => window.detectedTestHand === window.testHand && window.handFrameCount >= 3);
     }
+    // Start from a relaxed hand, then steer Menu → Settings with the whole hand.
+    assert.equal(await page.evaluate(() => portfolioHandControls.advancedGestures), false);
+    async function steer(x, y, pinch) {
+        await page.evaluate(({x, y, pinch}) => {
+            window.testHand = { x: 0.5, pinch, shift: { x: (0.5 - x / innerWidth) / 3.5, y: (y / innerHeight - 0.5) / 3 } };
+        }, {x, y, pinch});
+        await page.waitForFunction(() => window.detectedTestHand === window.testHand && window.handFrameCount >= 3);
+    }
+    const sizeAtStart = page.viewportSize();
+    await steer(sizeAtStart.width / 2, sizeAtStart.height / 2, false);
+    const basicMenu = page.locator('#btn-controls-toggle');
+    for (const target of [basicMenu, page.locator('#btn-open-settings')]) {
+        const rect = await target.boundingBox();
+        assert.ok(rect.height >= 56);
+        await steer(rect.x + rect.width / 2, rect.y + rect.height / 2, true);
+        assert.equal(await page.locator('.hand-cursor.pinched').count(), 0);
+        if (target === basicMenu) await page.waitForFunction(() => document.getElementById('btn-controls-toggle').getAttribute('aria-expanded') === 'true');
+        else await page.locator('#settings-overlay.visible').waitFor();
+    }
+    await page.evaluate(() => { window.testHand = null; });
+    await page.locator('#settings-overlay [data-tab="controls"]').click();
+    await page.locator('[data-advanced-gestures]').check();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => portfolioHandControls?.ready && portfolioHandControls.advancedGestures);
     const lx = box.x + box.width / 2, ly = box.y + box.height / 2;
     assert.equal(await launcher.getAttribute('data-tracking'), 'active');
     assert.equal(await launcher.locator('.hand-tracking-badge').innerText(), 'ON');

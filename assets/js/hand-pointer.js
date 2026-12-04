@@ -151,7 +151,7 @@ export function createHandPointer() {
     const styled = new WeakSet([document]);
     let position, lastPointTime, press, choices, pair, grip, wrist, armed = false, middleArmed = false;
     let history = [], lastSeen = 0, missedFrame = false, steeringOrigin = null;
-    let dwell = null, lastSelection = null;
+    let dwell = null, lastSelection = null, waitForNewAim = false;
     const swipe = createHandSwipe();
     let zoomAim = null, lastAssistCheck = -Infinity;
 
@@ -377,7 +377,8 @@ export function createHandPointer() {
         activate(hit, target);
     }
 
-    function reset(keepPopup = false) {
+    function reset(keepPopup = false, requireMovement = false) {
+        waitForNewAim = requireMovement;
         swipe.reset();
         cancelDwell();
         lastSelection = null;
@@ -506,7 +507,7 @@ export function createHandPointer() {
         tooltip.classList.toggle('above', y > innerHeight - 60);
     }
 
-    function update(hands, aspect, calibration = defaultCalibration, cursorOrigin) {
+    function update(hands, aspect, calibration = defaultCalibration, cursorOrigin, advanced = false) {
         const now = performance.now();
         const measured = hands.map(hand => handPoint(hand, aspect, innerWidth, innerHeight, calibration)).filter(Boolean);
         if (measured.length !== 1) zoomAim = null;
@@ -515,7 +516,7 @@ export function createHandPointer() {
             missedFrame = true;
             if (now - lastSeen > 220) {
                 reset(true);
-                steeringOrigin = null;
+                if (advanced || now - lastSeen > 1000) steeringOrigin = null;
             }
             return;
         }
@@ -536,7 +537,7 @@ export function createHandPointer() {
         history = filterFrames(measured, history);
         const points = history.map(track => track.filtered);
         const { closed: pinchClosed, open: pinchOpen } = calibration;
-        if (hands.length !== 1 || press || grip || pair || choices || measured[0].gap <= pinchClosed) swipe.update(null);
+        if (!advanced || hands.length !== 1 || press || grip || pair || choices || measured[0].gap <= pinchClosed) swipe.update(null);
         else {
             const source = hover?.element?.closest('.input-overlay, #about-page.about-3d > .about-plane:not([inert]), #gallery-3d canvas, .camera-inspecting #mode-3d canvas');
             const surface = source && !hover.element.closest(actionSelector + ', #gear-preview') && !source.parentElement?.isZoomed?.() ? source : null;
@@ -552,7 +553,7 @@ export function createHandPointer() {
                 return;
             }
         }
-        if (!grip && points.length === 2 && updatePair(points[0], points[1], pinchClosed, pinchOpen)) return;
+        if (advanced && !grip && points.length === 2 && updatePair(points[0], points[1], pinchClosed, pinchOpen)) return;
         if (pair) reset();
         // MediaPipe can reorder detections. A resting second hand should not steal the pointer.
         if (points.length === 2 && wrist) {
@@ -565,6 +566,8 @@ export function createHandPointer() {
         wrist = points[0].wrist;
         if (cursorOrigin) steeringOrigin = cursorOrigin;
         else if (!steeringOrigin) {
+            // Let visitors find the centered cursor before selecting anything.
+            if (!advanced) lastSelection = { target: null, x: innerWidth / 2, y: innerHeight / 2 };
             // A straight index can project beyond the viewport on first sight.
             // Start that axis at center, keeping a personal calibration intact.
             const centerOutside = (value, extent) => calibration === defaultCalibration && (value < 0 || value > extent) ? 0.5 - value / extent : 0;
@@ -575,7 +578,13 @@ export function createHandPointer() {
         const shiftY = (steeringOrigin.offsetY + (wrist.y - steeringOrigin.y) * 2.5) * innerHeight;
         x += shiftX; y += shiftY;
         gripX += shiftX; gripY += shiftY;
-        if (points.length === 1 && updatePoseZoom(history[0], x, y, now)) return;
+        if (!advanced) {
+            // Start at the center and steer with the whole hand. Finger shape
+            // cannot move the cursor or interrupt a dwell in the default mode.
+            x = (0.5 + (steeringOrigin.x - wrist.x) * 3.5) * innerWidth;
+            y = (0.5 + (wrist.y - steeringOrigin.y) * 3) * innerHeight;
+        }
+        if (advanced && points.length === 1 && updatePoseZoom(history[0], x, y, now)) return;
         if (grip) {
             if (middleGap > defaultCalibration.open || !grip.surface.isConnected) reset(true);
             else transform(grip, gripX + grip.offsetX, gripY + grip.offsetY, 1, 0.07);
@@ -584,7 +593,7 @@ export function createHandPointer() {
         // Curling the index finger can move its tip a button-height before contact.
         // Capture the last displayed aim as soon as the thumb and index start closing.
         const hoverTarget = hover?.target;
-        if (!press && !buttonPinch && armed && (hoverTarget?.matches(actionSelector) ||
+        if (advanced && !press && !buttonPinch && armed && (hoverTarget?.matches(actionSelector) ||
             (hoverTarget?.matches(sceneSelector) && hoverTarget.style.cursor === 'pointer')) &&
             (hover.openGap - gap > Math.max(0.065, hover.openGap * 0.10) || gap < pinchClosed)) {
             buttonPinch = { x: position.x, y: position.y, target: hover.target, minGap: gap,
@@ -637,7 +646,7 @@ export function createHandPointer() {
         lastPointTime = now;
         let hit = hitAt(position.x, position.y);
         const settled = Math.hypot(x - position.x, y - position.y) < 9;
-        if (hit.element && settled && !press && !buttonPinch && gap > pinchClosed &&
+        if (hit.element && settled && !press && !buttonPinch && (!advanced || gap > pinchClosed) &&
             !hit.element.closest(actionSelector) && !(hit.element.matches(sceneSelector) && hit.element.style.cursor === 'pointer') &&
             now - lastAssistCheck >= 100) {
             lastAssistCheck = now;
@@ -650,8 +659,8 @@ export function createHandPointer() {
         if (!hit.element || (press && !press.element.isConnected)) { reset(); return; }
         showCursor(position.x, position.y);
         if (middleGap > 0.48) middleArmed = true;
-        if (gap > pinchOpen) armed = true;
-        if (!press && !buttonPinch && middleArmed && middleGap < defaultCalibration.closed && gap > pinchOpen) {
+        if (advanced && gap > pinchOpen) armed = true;
+        if (advanced && !press && !buttonPinch && middleArmed && middleGap < defaultCalibration.closed && gap > pinchOpen) {
             const surface = navigationSurface(hit.element);
             if (surface) {
                 grip = { surface, ...capturedPoint(hit.doc, position.x, position.y), span: 1,
@@ -682,6 +691,15 @@ export function createHandPointer() {
         cursor.classList.toggle('pinched', Boolean(press && !released));
         if (!press) {
             const target = clickTarget(hit.element);
+            // A camera restart or scrolling panel can place a different button
+            // under a stationary hand. Wait for fresh aim before starting its timer.
+            const layoutMoved = hover && hover.doc === hit.doc && target !== hover.target &&
+                Math.hypot(hit.x - hover.x, hit.y - hover.y) < 10 &&
+                clickTarget(hover.doc.elementFromPoint(hover.x, hover.y)) !== hover.target;
+            if (waitForNewAim || layoutMoved) {
+                lastSelection = { target: null, x: position.x, y: position.y };
+                waitForNewAim = false;
+            }
             const openGap = target === hover?.target ? Math.max(hover.openGap ?? gap, gap) : gap;
             setHover({ ...hit, target, openGap });
             dispatch(hit.element, 'pointermove', hit, 0);

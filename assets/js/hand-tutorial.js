@@ -118,7 +118,8 @@ function draw(canvas, photos, lesson, t) {
     ctx.restore();
 }
 
-export function showHandTutorial() {
+export function showHandTutorial(advanced = false) {
+    const lastStep = advanced ? lessons.length - 1 : 0;
     const dialog = document.createElement('dialog');
     dialog.className = 'hand-tutorial';
     dialog.setAttribute('aria-labelledby', 'hand-guide-title');
@@ -146,9 +147,10 @@ export function showHandTutorial() {
     function render() {
         cancelAnimationFrame(frame);
         dialog.querySelector('h3').textContent = lessons[step][0];
-        dialog.querySelector('p').textContent = lessons[step][1];
+        dialog.querySelector('p').textContent = advanced ? lessons[step][1] : 'Move one hand to steer. Hold over a button for one second to select it, or move away to cancel.';
+        back.hidden = !advanced;
         back.disabled = step === 0;
-        next.textContent = step === lessons.length - 1 ? 'Done' : 'Next';
+        next.textContent = step === lastStep ? 'Done' : 'Next';
         play.textContent = playing ? 'Pause Animation' : 'Play Animation';
         start = performance.now() - elapsed;
         paint();
@@ -157,7 +159,7 @@ export function showHandTutorial() {
     function lesson(index) { step = index; elapsed = playing ? 0 : 2200; render(); }
     play.onclick = () => { playing = !playing; render(); };
     back.onclick = () => lesson(step - 1);
-    next.onclick = () => step === lessons.length - 1 ? dialog.close() : lesson(step + 1);
+    next.onclick = () => step === lastStep ? dialog.close() : lesson(step + 1);
     dialog.querySelector('[data-close]').onclick = () => dialog.close();
     dialog.onclose = () => { cancelAnimationFrame(frame); dialog.remove(); };
     document.body.append(dialog);

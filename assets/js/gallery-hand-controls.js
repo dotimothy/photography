@@ -36,6 +36,8 @@ function renderModel(container, model) {
 }
 
 const engineKey = 'portfolioHandEngine';
+const gestureKey = 'portfolioHandAdvancedGestures';
+const basicHint = 'Move one hand to steer the cursor. Hold it over a button until the ring fills.';
 const pointerHint = 'Point near a button. When it lights up, hold until the ring fills to select it.';
 const oneHandHint = 'Aim at a photo or scene. Slowly close your hand to zoom in, or open it to zoom out. Hold any pose to keep that zoom. To pan, touch your thumb to your middle finger and drag.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
@@ -110,14 +112,18 @@ function bindTrackingSettings(owner) {
     const syncCamera = bindCameraSettings(pane, owner);
     pane.insertAdjacentHTML('beforeend', `<fieldset class="hand-gestures"><legend>Gestures</legend>
         <button type="button" data-tutorial>One-Hand Tutorial</button>
-        <p class="rendering-note">${pointerHint}</p>
+        <label class="setting-row"><span class="setting-label">Advanced Gestures</span><input type="checkbox" data-advanced-gestures></label>
+        <p class="rendering-note" data-pointing-help></p>
+        <div data-advanced-help>
         <p class="rendering-note">Open your hand and sweep left for the next photo or section. Sweep right to go back.</p>
         <details><summary>Scrolling, Dragging And Zooming</summary>
             <p class="rendering-note">Point at an empty top or bottom corner to scroll. Pinch your thumb and index finger to drag, or release them for a quick click.</p>
             <p class="rendering-note">${oneHandHint}</p><p class="rendering-note">${zoomHint}</p>
-        </details>
+        </details></div>
     </fieldset>`);
     pane.querySelector('[data-tutorial]').onclick = () => owner.portfolioHandControls?.showTutorial();
+    const advanced = pane.querySelector('[data-advanced-gestures]');
+    advanced.onchange = () => owner.portfolioHandControls?.setAdvancedGestures(advanced.checked);
     const engine = pane.querySelector('#hand-tracking-engine');
     const recenter = pane.querySelector('[data-recenter]');
     recenter.onclick = () => owner.portfolioHandControls?.recenter();
@@ -127,6 +133,11 @@ function bindTrackingSettings(owner) {
         const tracker = owner.portfolioHandControls;
         active.disabled = !tracker;
         active.checked = Boolean(tracker?.active);
+        advanced.checked = Boolean(tracker?.advancedGestures);
+        pane.querySelector('[data-advanced-help]').hidden = !advanced.checked;
+        pane.querySelector('[data-pointing-help]').textContent = advanced.checked ? pointerHint : basicHint;
+        calibrate.hidden = !advanced.checked;
+        pane.querySelector('[data-calibration-status]').hidden = !advanced.checked;
         const status = tracker?.status || 'Off';
         if (output.textContent !== status) output.textContent = status;
         preview.hidden = !tracker?.ready;
@@ -201,6 +212,16 @@ function install() {
     }
     let pendingStart = new URLSearchParams(location.search).get('hands') === '1';
     const pointer = createHandPointer();
+    let advancedGestures = false;
+    try { advancedGestures = localStorage.getItem(gestureKey) === 'on'; } catch { /* Optional storage. */ }
+    function setAdvancedGestures(enabled) {
+        advancedGestures = enabled;
+        pointer.reset(false, true);
+        if (session) session.cursorOrigin = null;
+        try { localStorage.setItem(gestureKey, enabled ? 'on' : 'off'); } catch { /* Apply for this visit. */ }
+        publish();
+    }
+    const showTutorial = () => showHandTutorial(advancedGestures);
     let profile = loadCalibration();
     const calibration = createCalibration(result => {
         if (result !== undefined) {
@@ -289,8 +310,8 @@ function install() {
     const settingsPreviews = new Set();
     const status = panel.querySelector('[role="status"]'), stopButton = panel.querySelector('[data-stop]');
     const calibrationButton = panel.querySelector('[data-calibrate]');
-    calibrationButton.onclick = calibrate;
-    panel.querySelector('[data-tutorial]').onclick = showHandTutorial;
+    calibrationButton.onclick = () => advancedGestures ? calibrate() : setAdvancedGestures(true);
+    panel.querySelector('[data-tutorial]').onclick = showTutorial;
     const hint = panel.querySelector('small');
     const metrics = panel.querySelector('[data-hand-metrics]');
     function expand(open) {
@@ -320,7 +341,9 @@ function install() {
             const message = session?.recentering ? 'Hold One Hand Still For One Second' : '';
             if (recenterHint.textContent !== message) recenterHint.textContent = message;
         }
-        calibrationButton.textContent = profile ? 'Recalibrate Hand Controls' : 'Calibrate Hand Controls';
+        calibrationButton.textContent = !advancedGestures ? 'Enable Advanced Gestures' : profile ? 'Recalibrate Hand Controls' : 'Calibrate Hand Controls';
+        document.body.classList.toggle('hand-pointing', tracking === 'active' && !advancedGestures);
+        if (tracking === 'active') hint.textContent = advancedGestures ? pointerHint : basicHint;
         launcher.dataset.tracking = tracking;
         badge.hidden = tracking === 'off';
         badge.textContent = tracking === 'active' ? 'ON' : '…';
@@ -345,7 +368,8 @@ function install() {
         get calibrated() { return Boolean(profile); },
         calibrate, recenter,
         get recentering() { return Boolean(session?.recentering); },
-        showTutorial: showHandTutorial,
+        get advancedGestures() { return advancedGestures; },
+        setAdvancedGestures, showTutorial,
         discoverCamera() { return session?.camera?.discover(publish); },
         setCamera(size, fps) { return session?.camera?.choose(size, fps, publish); },
         get metrics() { return session?.metrics || ''; },
@@ -478,8 +502,8 @@ function install() {
             }
             let configuredEngine;
             async function selectEngine() {
+                pointer.reset(false, Boolean(configuredEngine));
                 configuredEngine = engine;
-                pointer.reset();
                 closeDetector(active.detector);
                 active.detector = null;
                 delete panel.dataset.delegate;
@@ -494,7 +518,7 @@ function install() {
             if (!await selectEngine()) return;
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             canvas.hidden = false;
-            hint.textContent = pointerHint;
+            hint.textContent = advancedGestures ? pointerHint : basicHint;
             hint.hidden = false;
             let lastFrame = -1;
             function measure(started) {
@@ -523,7 +547,7 @@ function install() {
             const update = async now => {
                 if (session !== active) return;
                 if (active.camera.scanning) {
-                    pointer.reset();
+                    pointer.reset(false, true);
                     resetMeasurement();
                     schedule();
                     return;
@@ -581,7 +605,7 @@ function install() {
                         if (calibration.active) {
                             calibration.sample(hands.length === 1 ? handPoint(hands[0], aspect, 1, 1) : null, now);
                         } else if (!active.recentering) {
-                            pointer.update(hands, aspect, profile ?? undefined, active.cursorOrigin);
+                            pointer.update(hands, aspect, profile ?? undefined, active.cursorOrigin, advancedGestures);
                         }
                     } catch {
                         if (session === active) stop('Hand Tracking Stopped', 'Enable Hand Controls to retry.');
