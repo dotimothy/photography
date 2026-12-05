@@ -1,5 +1,5 @@
 import { handKeyboard } from './hand-keyboard.js';
-import { navigationSurface, moveSurface } from './hand-navigation.js';
+import { navigationSurface, moveSurface, handZoomScale } from './hand-navigation.js';
 import { defaultCalibration } from './hand-calibration.js';
 import { createHandSwipe } from './hand-swipe.js';
 
@@ -408,7 +408,7 @@ export function createHandPointer() {
         if (Math.hypot(dx, dy) < 5) dx = dy = 0;
         if (dx || dy || !cursor.classList.contains('transforming')) showCursor(x, y);
         cursor.classList.add('transforming', 'pinched');
-        scale = Math.abs(Math.log(scale)) < zoomThreshold ? 1 : scale ** 0.65;
+        if (Math.abs(Math.log(scale)) < zoomThreshold) scale = 1;
         if (dx || dy || scale !== 1) {
             moveSurface(gesture.surface, { x: gesture.x, y: gesture.y, dx, dy, scale });
             gesture.x += dx;
@@ -437,7 +437,7 @@ export function createHandPointer() {
             zoomAim = null;
             const tapTarget = control || (element.matches(sceneSelector) && element.style.cursor === 'pointer');
             if (tapTarget && curl > 0.5) return false;
-            anchor = { surface, ...aim, applied: curl, target: curl, seen: now, active: false };
+            anchor = { surface, ...aim, level: handZoomScale(curl), rendered: handZoomScale(curl), target: curl, seen: now, active: false };
         }
         const elapsed = Math.min(now - anchor.seen, 50);
         anchor.seen = now;
@@ -446,7 +446,8 @@ export function createHandPointer() {
         // changes throughout the linear zoom gesture.
         const curlThreshold = anchor.active ? 0.035 : 0.14;
         if (Math.abs(curl - anchor.target) >= curlThreshold || (anchor.active && (curl === 0 || curl === 1))) anchor.target = curl;
-        if (!anchor.active && anchor.target === anchor.applied && curl < 0.95) {
+        const targetLevel = handZoomScale(anchor.target);
+        if (!anchor.active && targetLevel === anchor.level && curl < 0.95) {
             anchor.x = aim.x;
             anchor.y = aim.y;
             return false;
@@ -457,22 +458,20 @@ export function createHandPointer() {
             zoomAim = anchor;
             anchor.active = true;
         }
-        // Map curl to absolute magnification. Each surface accepts a ratio, so
-        // divide successive magnifications instead of multiplying per-frame deltas.
-        // Limit travel by elapsed time if two camera samples skip intermediate poses.
-        const travel = elapsed / 250;
-        const delta = anchor.target - anchor.applied;
-        const next = Math.abs(delta) <= travel ? anchor.target : anchor.applied + Math.sign(delta) * travel;
-        if (next !== anchor.applied) {
+        // Follow a linear target, limiting sudden changes to 12% per 50 ms.
+        const maxRatio = 1.12 ** (elapsed / 50);
+        const next = Math.min(anchor.level * maxRatio, Math.max(anchor.level / maxRatio, targetLevel));
+        if (next !== anchor.level) {
             const local = capturedPoint(surface.ownerDocument, anchor.x, anchor.y);
-            const scale = (1 + 0.6 * next) / (1 + 0.6 * anchor.applied);
-            moveSurface(surface, { ...local, dx: 0, dy: 0, scale });
-            anchor.applied = next;
+            // A lens or camera can reach its limit before the hand fully closes.
+            // Use the zoom actually rendered so reopening returns to the original view.
+            anchor.rendered *= moveSurface(surface, { ...local, dx: 0, dy: 0, scale: next / anchor.rendered });
+            anchor.level = next;
         }
         position = { x: anchor.x, y: anchor.y };
         lastPointTime = now;
         showCursor(anchor.x, anchor.y);
-        if (anchor.applied === 0 && anchor.target === 0) anchor.active = false;
+        if (anchor.level === 1 && anchor.target === 0) anchor.active = false;
         return true;
     }
 

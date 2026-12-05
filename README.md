@@ -24,7 +24,7 @@ Hand tracking starts off. Open the hand icon or turn on **Hand Tracking** in **S
 
 Turn on **Settings → Controls → Advanced Gestures** for fingertip aiming, pinch clicks, drags, swipes and zoom. For a quicker click, pinch your thumb and index finger and release. To scroll without pinching, point at an empty top or bottom corner of a scrollable panel. You can steer with small hand movements as well as your index finger. Icons with tooltips show their labels while you point. Hold the pinch and drag to scroll, rotate the 3D scene, or pan a magnified photo. To turn an unzoomed photo, open your hand and sweep it left for next or right for previous. Pause before swiping again. Pinch a text or number field to open the on-screen keyboard.
 
-Point at a photo or scene. Gradually close your hand to zoom in, or open it to zoom out. A half-closed hand gives half the zoom change. Hold your hand still to keep that magnification. Touch your thumb to your middle finger and drag to pan. Two-hand zoom is also available: pinch with each hand and move them apart, together, or sideways. A held drag keeps moving past the screen edge.
+Point at a photo or scene. Gradually close your hand to zoom in, or open it to zoom out. From a fitted photo, a half-closed hand gives 3× magnification and a full fist gives 5×. Hold your hand still to keep that magnification. Touch your thumb to your middle finger and drag to pan. Two-hand zoom is also available: pinch with each hand and move them apart, together, or sideways. A held drag keeps moving past the screen edge.
 
 Open the menu and choose **Settings → Controls** to choose **Auto (GPU First)**, **GPU**, or **CPU**. Auto falls back to CPU if GPU tracking fails.
 

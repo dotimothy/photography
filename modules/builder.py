@@ -60,6 +60,9 @@ def add_gallery_return_navigation(content):
     content = _inject_gallery_markup(
         content, 'id="portfolio-inspector"',
         '<button type="button" id="portfolio-inspector">AI Inspector</button>', False)
+    # Return the immersive viewer's clamped scale change to the hand controller.
+    content = content.replace('state.scale = newScale;\n            constrainAndRender();\n        }',
+                              'state.scale = newScale;\n            constrainAndRender();\n            return newScale / oldScale;\n        }', 1)
     link = ('<a id="portfolio-return" href="../../index.html?mode=3d" target="_top">'
             '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" '
             'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>'
@@ -78,12 +81,14 @@ def customize_gallery_app(source, title, has_selects=False):
     # The overlay owns the photo's zoom and pan state, including its bounds.
     anchor = 'container.isZoomed = () => zoomLevel > 1;'
     source = source.replace(anchor, anchor + """
-        overlay.addEventListener('portfolio-hand-transform', ({ detail: { x, y, dx, dy, scale } }) => {
+        overlay.addEventListener('portfolio-hand-transform', ({ detail }) => {
+            const { x, y, dx, dy, scale } = detail;
             const rect = overlay.getBoundingClientRect();
             // A sequence of ratios can return a few ulps above 1. Restore swipe at native scale.
             const requested = zoomLevel * scale;
             const next = requested <= 1 + 1e-9 ? 1 : Math.min(5, requested);
             const ratio = next / zoomLevel;
+            detail.appliedScale = ratio;
             pannedX = pannedX * ratio + (x - rect.left - rect.width / 2) * (1 - ratio) + dx;
             pannedY = pannedY * ratio + (y - rect.top - rect.height / 2) * (1 - ratio) + dy;
             zoomLevel = next;
@@ -111,10 +116,14 @@ def customize_gallery_app(source, title, has_selects=False):
 def customize_gallery_view3d(source):
     """Fit the portfolio overview and route hand gestures through the gallery camera."""
     anchor = "this.container.addEventListener('mousedown',"
-    source = source.replace(anchor, """this.container.addEventListener('portfolio-hand-transform', ({ detail: { dx, dy, scale } }) => {
+    source = source.replace(anchor, """this.container.addEventListener('portfolio-hand-transform', ({ detail }) => {
+            const { dx, dy, scale } = detail;
+            detail.appliedScale = 1;
             if (this.isTransitioning || this.isZoomedIn) return;
             const position = this.camera.position;
-            if (scale !== 1) handleZoom((position.z / scale - position.z) / (0.5 * this.sensitivity));
+            const previousZ = position.z;
+            if (scale !== 1) handleZoom((previousZ / scale - previousZ) / (0.5 * this.sensitivity));
+            detail.appliedScale = previousZ / position.z;
             const units = 2 * position.z * Math.tan(this.camera.fov * Math.PI / 360) / this.container.clientHeight;
             const limit = this.layout === 'LINE' ? position.z : this.radius;
             position.x = Math.max(-limit, Math.min(limit, position.x - dx * units));

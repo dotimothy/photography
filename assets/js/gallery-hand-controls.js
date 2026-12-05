@@ -39,7 +39,7 @@ const engineKey = 'portfolioHandEngine';
 const gestureKey = 'portfolioHandAdvancedGestures';
 const basicHint = 'Move one hand to steer the cursor. Hold it over a button until the ring fills.';
 const pointerHint = 'Point near a button. When it lights up, hold until the ring fills to select it.';
-const oneHandHint = 'Aim at a photo or scene. Slowly close your hand to zoom in, or open it to zoom out. Hold any pose to keep that zoom. To pan, touch your thumb to your middle finger and drag.';
+const oneHandHint = 'Aim at a photo or scene. Slowly close your hand to zoom in, or open it to zoom out. A full fist takes a fitted photo to 5×. Hold still to keep that zoom. To pan, touch your thumb to your middle finger and drag.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
 function savedEngine() {

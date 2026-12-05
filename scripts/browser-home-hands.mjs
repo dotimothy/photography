@@ -445,7 +445,7 @@ try {
     // Intermediate positions and a mid-gesture reversal follow the same straight line.
     for (const curl of [0.25, 0.75, 0.5, 1]) {
         await handPose(cx, cy, curl);
-        await expectPhotoScale(1 + 0.6 * curl);
+        await expectPhotoScale(1 + 4 * curl);
     }
     const steps = await photoContainer.evaluate(() => window.photoZoomSteps);
     assert.ok(steps.every(step => step <= 1.12 + 1e-6 && step >= 1 / 1.12 - 1e-6));
@@ -546,7 +546,7 @@ try {
     await handPose(180, 420, 0);
     assert.ok(Math.abs(await distance() - beforeZoom) < 1e-7);
     await handPose(180, 420, 1);
-    await page.waitForFunction(d => Math.abs(camera.position.distanceTo(controls.target) - d / 1.6) < 1e-7, beforeZoom);
+    await page.waitForFunction(d => Math.abs(camera.position.distanceTo(controls.target) - Math.max(controls.minDistance, d / 5)) < 1e-7, beforeZoom);
     const zoomedIn = await distance();
     assert.ok(zoomedIn < beforeZoom * 0.85);
     await handPose(180, 420, 1);
@@ -607,9 +607,11 @@ try {
     const px = photo.x + photo.width / 2, py = photo.y + photo.height / 2;
     await pair(px, py, 75, false);
     await pair(px, py, 75, true);
-    await pair(px + 20, py, 145, true, true);
-    await page.waitForFunction(() => document.querySelector('#exhibit-iframe').contentDocument.querySelector('#full-image-container').isZoomed());
-    await pair(px, py, 145, false);
+    await pair(px + 20, py, 150, true, true);
+    await expectPhotoScale(2);
+    await pair(px, py, 75, true);
+    await expectPhotoScale(1);
+    await pair(px, py, 75, false);
     await page.evaluate(() => { window.testHand = null; window.handleNav('about.html', true, true); });
     const picker = album.locator('#about-section-picker');
     await album.locator('#about-hand-hint').waitFor();

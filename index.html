@@ -5604,13 +5604,17 @@
                 const layout = (cameraInspection === 'viewfinder' ? finderCtx : uiCtx)?.cameraPhotoLayout;
                 if (cameraInspection && cameraDisplay === 'photo' && !cameraLiveView && layout?.crop >= 1) browseCameraPhoto(detail);
             });
-            canvas.addEventListener('portfolio-hand-transform', ({ detail: { dx, dy, scale } }) => {
+            canvas.addEventListener('portfolio-hand-transform', ({ detail }) => {
+                const { dx, dy, scale } = detail;
+                detail.appliedScale = 1;
                 if (!state.is3D || !state.hasExplored || cameraTravel || cameraPhotoBusy) return;
                 const height = canvas.clientHeight;
                 if (!height) return;
                 cameraInteractionUntil = performance.now() + 1200;
                 if (cameraInspection) {
-                    if (scale !== 1) setCameraLensZoom(cameraZoom * scale, true);
+                    const oldZoom = cameraZoom;
+                    if (scale !== 1) setCameraLensZoom(oldZoom * scale, true);
+                    detail.appliedScale = cameraZoom / oldZoom;
                     const layout = (cameraInspection === 'viewfinder' ? finderCtx : uiCtx)?.cameraPhotoLayout;
                     if (!layout || (!dx && !dy)) return;
                     if (layout.live) {
@@ -5625,7 +5629,9 @@
                 }
                 if (!controls.enabled) return;
                 const offset = camera.position.clone().sub(controls.target);
-                const distance = THREE.MathUtils.clamp(offset.length() / scale, controls.minDistance, controls.maxDistance);
+                const oldDistance = offset.length();
+                const distance = THREE.MathUtils.clamp(oldDistance / scale, controls.minDistance, controls.maxDistance);
+                detail.appliedScale = oldDistance / distance;
                 const units = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / height;
                 const translation = new THREE.Vector3(-dx * units, dy * units, 0).applyQuaternion(camera.quaternion);
                 controls.target.add(translation);
