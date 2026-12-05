@@ -16,7 +16,7 @@
     font: 500 13px/1.3 Roboto, sans-serif;
 }
 .hand-preview[hidden], .hand-preview [hidden] { display: none; }
-.hand-preview canvas, .hand-settings-preview { display: block; width: 100%; max-height: 24dvh; object-fit: contain; border-radius: 6px; transform: scaleX(-1); }
+.hand-preview canvas, .hand-settings-preview { display: block; width: 84%; max-height: 20dvh; margin-inline: auto; object-fit: contain; border-radius: 6px; transform: scaleX(-1); }
 .hand-settings-preview[hidden], .settings-overlay:not(.visible) .hand-settings-preview { display: none; }
 .hand-preview small { font-size: 12px; }
 .hand-preview-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; }
