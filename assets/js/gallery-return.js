@@ -80,10 +80,20 @@
 
     const levels = { viewer: 'Back To Gallery', immersive: 'Back To Photo' };
     const stepsBack = () => (levels[root.dataset.galleryState] ? document.getElementById('exitViewer') : null);
+    const returnsTo2D = host === 'home' && new URLSearchParams(location.search).get('mode') === '2d';
+    if (returnsTo2D) {
+        const icon = document.createElement('span');
+        icon.className = 'portfolio-home-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = '🏠';
+        link.prepend(icon);
+    }
     let levelChanged = 0;
     let pendingStep = 0;
     const sync = () => {
-        const text = stepsBack() ? levels[root.dataset.galleryState] : homeLabel;
+        const hasStep = Boolean(stepsBack());
+        const text = hasStep ? levels[root.dataset.galleryState] : homeLabel;
+        link.classList.toggle('portfolio-return-home', returnsTo2D && !hasStep);
         if (label) label.textContent = text;
         link.setAttribute('aria-label', text);
         link.title = text;

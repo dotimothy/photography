@@ -10,6 +10,8 @@
  *   formatCoordinates / place*  location text for the map card
  */
 
+import { downloadTimeRemaining } from './modelCatalog.js?v=3';
+
 // ─── Button labels ───────────────────────────────────────────────────────────
 
 /** Capitalise the first letter of every word. Existing capitals (EXIF, VLM, AI) are kept. */
@@ -38,8 +40,10 @@ export const LOCAL_MODEL_CATALOG = Object.freeze({
     'HuggingFaceTB/SmolVLM-500M-Instruct':  { name: 'SmolVLM 500M',          size: '394 MB' },
     'HuggingFaceTB/SmolVLM2-256M-Instruct': { name: 'SmolVLM2 256M',         size: '211 MB' },
     'HuggingFaceTB/SmolVLM2-500M-Instruct': { name: 'SmolVLM2 500M',         size: '394 MB' },
-    'LiquidAI/LFM2.5-VL-450M-ONNX':         { name: 'Liquid LFM2.5-VL 450M', size: '675 MB' },
-    'LiquidAI/LFM2.5-VL-1.6B-ONNX':         { name: 'Liquid LFM2.5-VL 1.6B', size: '1.8 GB' },
+    'LiquidAI/LFM2.5-VL-450M-ONNX':         { name: 'Liquid LFM2.5-VL 450M', size: '809 MB' },
+    'LiquidAI/LFM2.5-VL-1.6B-ONNX':         { name: 'Liquid LFM2.5-VL 1.6B', size: '1.76 GB' },
+    'LiquidAI/LFM2.5-VL-3B-ONNX':           { name: 'Liquid LFM2.5-VL 3B', size: '3.42 GB' },
+    'onnx-community/gemma-4-E2B-it-ONNX':   { name: 'Gemma 4 E2B', size: '3.40 GB' },
 });
 
 /** 1536000 → "1.5 MB"; 1.8e9 → "1.8 GB". Returns '' for unusable input. */
@@ -82,6 +86,9 @@ export function describeProgress(progress) {
     const parts = [];
     if (hasLoaded && loaded > 0) parts.push(formatBytes(loaded));
     if (hasTotal) parts.push(parts.length ? `of ${formatBytes(total)}` : formatBytes(total));
+    if (progress?.bytesPerSecond > 0) parts.push(`· ${progress.bytesPerSecond < 1e6 ? `${(progress.bytesPerSecond / 1000).toFixed(1)} KB` : formatBytes(progress.bytesPerSecond)}/s`);
+    const remaining = downloadTimeRemaining(loaded, total, progress?.bytesPerSecond);
+    if (remaining) parts.push(`· About ${remaining}`);
     return { pct, text: parts.join(' ') };
 }
 
@@ -171,7 +178,7 @@ export class ModelGate {
 
     get memoryState() {
         const manager = this._getManager();
-        if (!manager?.stats?.memoryOnly || manager._modelId !== this.modelId) return null;
+        if ((!manager?.stats?.memoryOnly && !manager?.stats?.localFolder) || manager._modelId !== this.modelId) return null;
         return manager.isReady ? 'ready' : manager.isLoading ? 'loading' : null;
     }
 
@@ -181,12 +188,14 @@ export class ModelGate {
         if (detail.modelId != null && detail.modelId !== this.modelId) return false;
         this._seq++;                       // a live event outranks any status() call still in flight
         this._trackedModel = this.modelId;
-        this._state = this.memoryState ?? detail.state;
+        const manager = this._getManager();
+        const stillReady = (detail.paused || detail.cancelled) && manager?.isReady && manager._modelId === this.modelId;
+        this._state = this.memoryState ?? (stillReady ? 'ready' : detail.state);
         this._message = detail.state === 'error' ? String(detail.message ?? '') : '';
         if (detail.state === 'downloading') {
             const fromEvent = Number.isFinite(Number(detail.loaded)) || Number.isFinite(Number(detail.total));
             this._progress = fromEvent
-                ? { loaded: Number(detail.loaded) || 0, total: Number(detail.total) || 0 }
+                ? { loaded: Number(detail.loaded) || 0, total: Number(detail.total) || 0, ...(detail.bytesPerSecond > 0 ? { bytesPerSecond: detail.bytesPerSecond } : {}) }
                 : this._readProgress();
         } else {
             this._progress = null;
@@ -254,7 +263,7 @@ export class ModelGate {
     _readProgress() {
         try {
             const progress = this._getModels()?.progress?.(this.modelId);
-            return progress ? { loaded: Number(progress.loaded) || 0, total: Number(progress.total) || 0 } : null;
+            return progress ? { loaded: Number(progress.loaded) || 0, total: Number(progress.total) || 0, ...(progress.bytesPerSecond > 0 ? { bytesPerSecond: progress.bytesPerSecond } : {}) } : null;
         } catch (_) {
             return null;
         }

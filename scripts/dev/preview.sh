@@ -7,7 +7,7 @@ set -e
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel); cd "$ROOT"
 PORT=${PORT:-8765}
 [ -d tmp/gallery ] && [ -d build/portfolios ] || { echo "Run 'make build' once first (needs build/portfolios and tmp/gallery)."; exit 1; }
-cp index.html about.html linktree.html license.html manifest.json sw.js build/
+cp index.html about.html linktree.html license.html LICENSE manifest.json sw.js build/
 [ -f contact.html ] && cp contact.html build/
 rsync -a --delete vlm/ build/vlm/
 rsync -a assets/ build/assets/

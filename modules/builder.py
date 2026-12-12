@@ -44,6 +44,12 @@ def add_gallery_return_navigation(content):
     Stylesheets land before </head>, after the template's own, so they win
     ties without needing extra specificity.
     """
+    content = _inject_gallery_markup(
+        content, 'data-goatcounter="https://thedoshoots.goatcounter.com/count"',
+        '<script>window.goatcounter = {allow_frame: true, '
+        'path: location.pathname.replace(/[/]$/, "/index.html")};</script>\n'
+        '<script data-goatcounter="https://thedoshoots.goatcounter.com/count" '
+        'async src="//gc.zgo.at/count.js"></script>', True)
     assets = '../../assets/'
     for path, tag in [
         ('js/gallery-hand-controls.js', '<script src="{}" type="module"></script>'),

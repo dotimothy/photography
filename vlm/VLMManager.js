@@ -38,7 +38,7 @@
  *   mgr.stats — device, load time, tokens per second, memory, cache use
  */
 
-import { createModelStore } from './modelStore.js';
+import { createModelStore } from './modelStore.js?v=9';
 
 // One manager and one store per page, however many URLs this module is imported
 // under (a cache-busting ?v= makes each URL its own module instance).
@@ -46,7 +46,7 @@ const MANAGER_KEY = Symbol.for('thedoshoots.vlmManager');
 const STORE_KEY = Symbol.for('thedoshoots.vlmModelStore');
 
 const DEFAULT_MODEL_ID = 'onnx-community/FastVLM-0.5B-ONNX';
-const WORKER_URL = './vlmWorker.js?v=13';
+const WORKER_URL = './vlmWorker.js?v=21';
 
 /** A loaded local model is released after this long without a question. */
 export const IDLE_RELEASE_MS = 5 * 60 * 1000;
@@ -154,7 +154,7 @@ class VLMManager {
 
     _emptyStats() {
         return {
-            backend: 'local', modelId: null, memoryOnly: false, downloadPercent: null, device: null, dtype: null, loaded: false, suspended: false,
+            backend: 'local', modelId: null, memoryOnly: false, localFolder: false, loadProgress: null, downloadPercent: null, downloadLoaded: 0, downloadTotal: 0, downloadBytesPerSecond: 0, device: null, dtype: null, loaded: false, suspended: false,
             // heapMB comes from performance.memory, which Chromium exposes on pages but not in
             // workers, so it is usually null; weightsMB (bytes of model files loaded) is the
             // dependable memory figure.
@@ -189,35 +189,36 @@ class VLMManager {
         this._modelId   = modelId;
         this._suspended = false;
         this._ready     = false;
-        this._startLocal(modelId);
+        this._startLocal(modelId).catch(() => {});
     }
 
     /** Load cached files, or explicitly download them for this worker when memoryOnly is set. */
-    async load(modelId = this._modelId ?? DEFAULT_MODEL_ID, { memoryOnly = false } = {}) {
+    async load(modelId = this._modelId ?? DEFAULT_MODEL_ID, { memoryOnly = false, localFolder = false } = {}) {
         if (this._modelId !== modelId && (this._busy || this._loading)) return false;
         this.selectModel(modelId);
         if (this._ready) return true;
-        return this._startPromise ?? this._startLocal(modelId, memoryOnly);
+        return this._startPromise ?? this._startLocal(modelId, memoryOnly, localFolder);
     }
 
-    _startLocal(modelId, memoryOnly = false) {
-        const attempt = this._checkAndLoad(modelId, memoryOnly);
+    _startLocal(modelId, memoryOnly = false, localFolder = false) {
+        const attempt = this._checkAndLoad(modelId, memoryOnly, localFolder);
         this._startPromise = attempt;
         const clear = () => { if (this._startPromise === attempt) this._startPromise = null; };
         attempt.then(clear, clear);
         return attempt;
     }
 
-    async _checkAndLoad(modelId, memoryOnly) {
+    async _checkAndLoad(modelId, memoryOnly, localFolder) {
         const token = this._starting = { modelId, controller: new AbortController() };
+        const requireGpu = this._store.devicePreference === 'gpu';
         let plan = null, fallback = null, downloading = false;
         if (memoryOnly) {
             this._loading = true;
-            this._setStats({ backend: 'local', modelId, memoryOnly, loaded: false, downloadPercent: 0 });
+            this._setStats({ backend: 'local', modelId, memoryOnly, loaded: false, downloadPercent: 0, downloadLoaded: 0, downloadTotal: 0, downloadBytesPerSecond: 0 });
             this._store.announce({ modelId, state: 'loading' }, { broadcast: false });
             try {
-                plan = await this._store.downloadToMemory(modelId, token.controller, percent => {
-                    if (this._starting === token) this._setStats({ downloadPercent: percent });
+                plan = await this._store.downloadToMemory(modelId, token.controller, (percent, loaded, total, bytesPerSecond) => {
+                    if (this._starting === token) this._setStats({ downloadPercent: percent, downloadLoaded: loaded, downloadTotal: total, downloadBytesPerSecond: bytesPerSecond });
                 });
                 fallback = plan.fallback;
             } catch (error) {
@@ -227,14 +228,27 @@ class VLMManager {
             }
         } else {
             try {
-                plan = await this._store.resolve(modelId);
-                if (plan.complete && plan.device === 'webgpu') {
-                    // If WebGPU fails at load time, the CPU can take over only with files already stored.
-                    const cpu = await this._store.resolve(modelId, 'wasm');
+                const deviceClass = await this._store.validateDevice?.();
+                if (this._starting !== token) return false;
+                plan = localFolder ? await this._store.resolveFolder(modelId, deviceClass) : await this._store.resolve(modelId, deviceClass);
+                if (!localFolder && !plan.complete && this._store.folderName) {
+                    const fromFolder = await this._store.resolveFolder(modelId, deviceClass).catch(() => null);
+                    if (fromFolder?.complete) plan = fromFolder;
+                }
+                if (!requireGpu && plan.complete && plan.device === 'webgpu') {
+                    // Keep the CPU fallback on the same source as the WebGPU plan.
+                    const cpu = plan.folder ? await this._store.resolveFolder(modelId, 'wasm', plan.folder)
+                        : await this._store.resolve(modelId, 'wasm');
                     if (cpu.complete) fallback = { device: 'wasm', dtype: cpu.dtype };
                 }
                 if (!plan.complete) downloading = (await this._store.status(modelId)) === 'downloading';
-            } catch (_) { plan = null; }
+            } catch (error) {
+                if (error.code === 'webgpu-unavailable' && this._starting === token) {
+                    this._failLoad(error.message);
+                    throw error;
+                }
+                plan = null;
+            }
         }
         if (this._starting !== token) return false;   // superseded by restart() or a backend change
         this._starting = null;
@@ -269,8 +283,16 @@ class VLMManager {
         worker.onmessage = (e) => { if (this._worker === worker) this._dispatch(e.data); };
         worker.onerror   = (e) => {
             if (this._worker !== worker) return;
-            console.error('[VLMManager] Worker error:', e.message);
-            this._failLoad(e.message || 'The model worker stopped unexpectedly');
+            const phase = this._loading ? this._stats.loadProgress?.message || 'Starting the worker' : 'Running inference';
+            const device = plan.device === 'webgpu' ? 'GPU (WebGPU)' : 'CPU (WASM)';
+            const source = e.filename ? ` Source: ${e.filename}${e.lineno ? `:${e.lineno}` : ''}.` : '';
+            const detail = e.error?.message || e.message;
+            const reason = !detail || detail === 'Script error.'
+                ? 'The browser provided no specific cause. Check that the runtime can download, or try a smaller model or another Compute Device.'
+                : detail;
+            const message = `${model?.name ?? modelId} worker stopped on ${device}. Stage: ${phase.replace(/[.…]+$/, '')}. ${reason}${source}`;
+            console.error('[VLMManager]', message, e.error ?? '');
+            this._failLoad(message);
         };
         const ready = new Promise((resolve, reject) => {
             this._finishLoad = (loaded, error) => error ? reject(error) : resolve(loaded);
@@ -283,14 +305,18 @@ class VLMManager {
                 plan: { device: plan.device, dtype: plan.dtype },
                 fallback,
                 ...(memoryOnly ? { buffers: plan.buffers } : {}),
+                ...(plan.folder ? { folder: plan.folder } : {}),
             }, memoryOnly ? [...plan.buffers.values()] : []);
         } catch (error) {
             this._failLoad(error.message || 'Could not send the model files to the worker');
             return ready;
         }
-        this._setStats({ backend: 'local', modelId, device: plan.device, dtype: plan.dtype, memoryOnly, downloadPercent: null, weightsMB: plan.weightsMB ?? null, loaded: false, suspended: false });
+        this._setStats({ backend: 'local', modelId, device: plan.device, dtype: plan.dtype, memoryOnly, localFolder: !!plan.folder, loadProgress: null, downloadPercent: null, downloadLoaded: 0, downloadTotal: 0, downloadBytesPerSecond: 0, weightsMB: plan.weightsMB ?? null, loaded: false, suspended: false });
         this._store.announce({ modelId, state: 'loading' }, { broadcast: false });
-        if (!memoryOnly) {
+        if (plan.folder) {
+            const bytes = plan.files.reduce((total, file) => total + (plan.folderFiles.get(file) ?? 0), 0);
+            this._setStats({ weightsMB: Math.round(bytes / 1e6) });
+        } else if (!memoryOnly) {
             this._store.inspect?.(modelId)
                 .then((info) => { if (this._modelId === modelId) this._setStats({ weightsMB: Math.round(info.cachedBytes / 1e6) }); })
                 .catch(() => {});
@@ -386,9 +412,10 @@ class VLMManager {
         return true;
     }
 
-    cancelMemoryLoad() {
-        if (!this._stats.memoryOnly || !this._loading) return false;
-        this._resetLocal(this._modelId);
+    cancelLoad(modelId = this._modelId) {
+        if (this._mode !== 'local' || modelId !== this._modelId || !this._loading) return false;
+        this._resetLocal(modelId);
+        this._emit('load-cancelled', { modelId });
         return true;
     }
 
@@ -402,9 +429,11 @@ class VLMManager {
     }
 
     /** Release a deleted model, including when another tab deletes its files. */
-    _onModelState({ modelId, state }) {
+    _onModelState({ modelId, state, localFolder = false, paused, cancelled, removed }) {
         if (this._mode !== 'local' || !modelId || modelId !== this._modelId) return;
-        if (this._stats.memoryOnly && (this._ready || this._loading)) return;
+        if (removed && localFolder) {
+            if (!this._stats.localFolder || this._stats.memoryOnly) return;
+        } else if ((this._stats.memoryOnly || this._stats.localFolder || localFolder || paused || cancelled) && (this._ready || this._loading)) return;
         if (state === 'not-downloaded' && (this._worker || this._starting || this._suspended)) {
             // The loaded model was deleted from storage: give its memory back too.
             this._stopWorker();
@@ -545,7 +574,7 @@ class VLMManager {
      * Submit an inference request.  Routes to the local worker or the
      * OpenAI-compatible API depending on the current mode.
      *
-     * @param {string}   imageSrc      Absolute URL or data-URI of the image.
+     * @param {string|null} imageSrc   Absolute URL or data-URI of the image. API and Ollama accept text-only queries.
      * @param {string}   prompt        User's question.
      * @param {Array}    chatHistory   Prior {role, content} turns (may be empty).
      * @param {object}   callbacks     { onStart?, onToken?, onDone?, onError?, signal?, systemPrompt?, maxNewTokens?, temperature? }
@@ -593,9 +622,11 @@ class VLMManager {
                 return;
             }
 
-            const requestPrompt = callbacks.systemPrompt ? `${callbacks.systemPrompt}\n\n${prompt}` : prompt;
+            const separateSystemPrompt = model?.family === 'lfm2vl' || model?.family === 'gemma4';
+            const requestPrompt = callbacks.systemPrompt && !separateSystemPrompt ? `${callbacks.systemPrompt}\n\n${prompt}` : prompt;
             const message = {
                 type: 'generate', id, prompt: requestPrompt, chatHistory,
+                ...(separateSystemPrompt && callbacks.systemPrompt ? { systemPrompt: callbacks.systemPrompt } : {}),
                 imageKey: prepared.key,
                 maxNewTokens: callbacks.maxNewTokens,
                 temperature: callbacks.temperature,
@@ -681,6 +712,7 @@ class VLMManager {
                 break;
 
             case 'progress':
+                this._setStats({ loadProgress: { message: data.message, percent: data.pct } });
                 this._emit('progress', data);
                 break;
 
@@ -741,7 +773,7 @@ class VLMManager {
         let imageInserted = false;
 
         for (const turn of chatHistory ?? []) {
-            if (turn.role === 'user' && !imageInserted) {
+            if (imageSrc && turn.role === 'user' && !imageInserted) {
                 messages.push({
                     role: 'user',
                     content: [
@@ -755,7 +787,7 @@ class VLMManager {
             }
         }
 
-        if (!imageInserted) {
+        if (imageSrc && !imageInserted) {
             // No history — current prompt is the first (and only) turn with the image
             messages.push({
                 role: 'user',

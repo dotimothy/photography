@@ -24,46 +24,23 @@
  *        done { id, text, tokenCount, avgTps, stats } · error { id?, message }
  */
 
+import * as legacyRuntime from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 import {
-    AutoProcessor,
-    AutoModelForVision2Seq,
-    AutoModelForImageTextToText,
-    RawImage,
-    TextStreamer,
-    StoppingCriteria,
-    env,
-} from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-import { MODEL_CACHE_NAME, RUNTIME_FILE, TRANSFORMERS_DIST, TRANSFORMERS_VERSION } from './modelCatalog.js';
-import { createFetchGuard, createInferenceEngine, describeLoadError } from './vlmRuntime.js';
-
-// ─── Network policy ──────────────────────────────────────────────────────────
+    MODEL_CACHE_NAME, TRANSFORMERS_DIST, TRANSFORMERS_V4_URL, ORT_V4_DIST, runtimeFileFor,
+    LIQUID_16_ID, LIQUID_16_GRAPH_NAMES, LIQUID_3_ID, modelFileUrl, onnxPath,
+} from './modelCatalog.js?v=3';
+import { renameONNXExternalData } from './onnxExternalData.js';
+import { readModelFolder } from './localModelFolder.js';
+import { createFetchGuard, createInferenceEngine, describeLoadError } from './vlmRuntime.js?v=3';
 
 const nativeFetch = self.fetch.bind(self);
 const blockedRequests = [];
-// Transformers.js and ONNX Runtime resolve `fetch` at call time, so replacing it
-// here covers every request they make. The runtime directory stays reachable for
-// visitors whose model was cached before the runtime was stored alongside it.
 self.fetch = createFetchGuard(nativeFetch, {
-    allow: [TRANSFORMERS_DIST],
+    allow: [TRANSFORMERS_DIST, ORT_V4_DIST],
     onBlocked: (url) => { if (blockedRequests.length < 50) blockedRequests.push(url); },
 });
 
-// Remote loading is off; the library then insists that "local" loading is on.
-// A cache miss makes it probe env.localModelPath on this origin, which the guard
-// answers with 404 without touching the network.
-env.allowLocalModels = true;
-env.allowRemoteModels = false;
-env.useBrowserCache = typeof caches !== 'undefined';
-
-if (env.version !== TRANSFORMERS_VERSION) {
-    console.warn(`[vlmWorker] Transformers.js ${env.version} loaded, catalog expects ${TRANSFORMERS_VERSION}`);
-}
-
-// WASM threads are left at ONNX Runtime's default (min(4, cores / 2), and only
-// when the page is cross-origin isolated). GitHub Pages cannot send the COOP/COEP
-// headers isolation needs, so the CPU path is single-threaded there regardless.
-// wasm.proxy stays off: this code already runs in a worker, and proxying would
-// stop Transformers.js from keeping the key/value cache on the GPU.
+let library = legacyRuntime;
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
@@ -104,11 +81,11 @@ async function webgpuUsable() {
 }
 
 /** Hand ONNX Runtime its WebAssembly binary from browser storage instead of the CDN. */
-async function useStoredRuntime() {
+async function useStoredRuntime(env, runtimeFile) {
     if (typeof caches === 'undefined' || env.backends?.onnx?.wasm?.wasmBinary) return;
     try {
         const cache = await caches.open(MODEL_CACHE_NAME);
-        const stored = await cache.match(RUNTIME_FILE.url);
+        const stored = await cache.match(runtimeFile.url);
         if (stored) env.backends.onnx.wasm.wasmBinary = await stored.arrayBuffer();
     } catch (_) { /* fall back to the CDN copy, which the fetch guard allows */ }
 }
@@ -116,51 +93,130 @@ async function useStoredRuntime() {
 // ─── Loading ─────────────────────────────────────────────────────────────────
 
 async function loadWith(modelId, plan, request) {
+    const { AutoProcessor, AutoModelForVision2Seq, AutoModelForImageTextToText, TextStreamer, StoppingCriteria } = library;
     post({ type: 'progress', stage: 'proc', message: `Loading processor… [${plan.device.toUpperCase()}]`, pct: 5 });
 
     // No progress_callback: without one the library reads each cached file with a
     // single arrayBuffer() call instead of a chunked copy loop.
     processor = await AutoProcessor.from_pretrained(modelId, { local_files_only: true });
+    if (modelId === LIQUID_16_ID) {
+        const template = await library.env.customCache.match(modelFileUrl(modelId, 'chat_template.jinja'));
+        if (!template) throw new Error('Liquid 1.6B is missing its chat template');
+        processor.chat_template = await template.text();
+    }
 
     post({ type: 'progress', stage: 'compile', message: 'Initialising ONNX runtime…', heapMB: heapMB(), pct: 60 });
 
-    const ModelClass = request.family === 'fastvlm' ? AutoModelForImageTextToText : AutoModelForVision2Seq;
+    const ModelClass = request.family === 'gemma4' ? library.Gemma4ForConditionalGeneration
+        : request.family === 'smolvlm' ? AutoModelForVision2Seq : AutoModelForImageTextToText;
     model = await ModelClass.from_pretrained(modelId, {
         local_files_only: true,
         dtype: plan.dtype,
         device: plan.device,
+        ...(request.family === 'lfm2vl' && modelId !== LIQUID_3_ID ? {
+            use_external_data_format: {
+                embed_tokens: plan.dtype.embed_tokens !== 'fp32',
+                vision_encoder: true,
+                decoder_model_merged: true,
+            },
+        } : {}),
     });
 
     engine = createInferenceEngine({
         lib: { TextStreamer, StoppingCriteria },
         processor, model,
         family: request.family,
+        reuseDecoderCache: plan.device !== 'webgpu',
         imageSplitting: !!request.imageSplitting,
     });
+}
+
+// The older 1.6B export names its graphs and external files differently.
+// Adapt cache reads only. Downloads, progress and the saved files stay original.
+function makeLiquid16Cache(modelId, plan, read) {
+    const aliases = new Map();
+    for (const [canonical, original] of Object.entries(LIQUID_16_GRAPH_NAMES)) {
+        const expected = onnxPath(canonical, plan.dtype[canonical]);
+        const published = onnxPath(original, plan.dtype[canonical]);
+        aliases.set(modelFileUrl(modelId, `${expected}_data`), () => read(modelFileUrl(modelId, `${published}_data`)));
+        aliases.set(modelFileUrl(modelId, expected), async () => {
+            const graph = await read(modelFileUrl(modelId, published));
+            if (!graph) return undefined;
+            return new Response(renameONNXExternalData(
+                await graph.arrayBuffer(), `${published.split('/').pop()}_data`, `${expected.split('/').pop()}_data`,
+            ));
+        });
+    }
+    aliases.set(modelFileUrl(modelId, 'preprocessor_config.json'), async () => {
+        const config = await read(modelFileUrl(modelId, 'processor_config.json'));
+        if (!config) return undefined;
+        const { image_processor } = await config.json();
+        if (!image_processor) throw new Error('Liquid 1.6B is missing its image processor configuration');
+        return Response.json(image_processor);
+    });
+    return url => aliases.has(url) ? aliases.get(url)() : read(url);
 }
 
 async function load(request) {
     const { modelId } = request;
     const started = performance.now();
 
-    const buffers = request.buffers;
-    if (buffers) {
-        env.useBrowserCache = false;
-        env.useCustomCache = true;
-        env.customCache = {
-            match(url) {
-                const bytes = buffers.get(url);
-                return bytes ? new Response(bytes) : undefined;
-            },
-            put() { throw new Error('Memory-only model files are read-only'); },
+    post({ type: 'progress', stage: 'runtime', message: 'Starting the model runtime…', pct: 0 });
+    const v4 = request.family === 'lfm2vl' || request.family === 'gemma4';
+    if (v4) library = await import(TRANSFORMERS_V4_URL);
+    const { env, RawImage } = library;
+    const runtimeFile = runtimeFileFor(request);
+    env.allowLocalModels = true;
+    env.allowRemoteModels = false;
+    env.useBrowserCache = typeof caches !== 'undefined';
+    if (v4) {
+        env.backends.onnx.wasm.wasmPaths = {
+            wasm: runtimeFile.url,
+            mjs: runtimeFile.url.replace(/\.wasm$/, '.mjs'),
         };
-        env.backends.onnx.wasm.wasmBinary = buffers.get(RUNTIME_FILE.url);
+    }
+    const buffers = request.buffers;
+    let read;
+    if (buffers) {
+        if (v4) env.useWasmCache = false;
+        read = url => {
+            const bytes = buffers.get(url);
+            if (!bytes) return undefined;
+            // v4 reads shards with arrayBuffer(). Avoid copying multi-GB buffers
+            // through a Response body in the worker.
+            if (v4 && url.includes('/onnx/')) {
+                return Object.assign(new Response(), { arrayBuffer: async () => bytes });
+            }
+            return new Response(bytes);
+        };
+        env.backends.onnx.wasm.wasmBinary = buffers.get(runtimeFile.url);
+    } else if (request.folder) {
+        if (v4) env.useWasmCache = false;
+        read = async url => {
+            const file = await readModelFolder(request.folder, modelId, url, runtimeFile);
+            return file ? new Response(file) : undefined;
+        };
+        const runtime = await readModelFolder(request.folder, modelId, runtimeFile.url, runtimeFile);
+        if (runtime?.size === runtimeFile.size) env.backends.onnx.wasm.wasmBinary = await runtime.arrayBuffer();
     } else {
         if (typeof caches === 'undefined') {
             post({ type: 'error', message: 'Browser storage is unavailable. Choose Memory Only in AI Settings.' });
             return;
         }
-        await useStoredRuntime();
+        await useStoredRuntime(env, runtimeFile);
+        if (modelId === LIQUID_16_ID) {
+            const cache = await caches.open(MODEL_CACHE_NAME);
+            read = url => cache.match(url);
+        }
+    }
+    if (read) {
+        env.useBrowserCache = false;
+        env.useCustomCache = true;
+        if (modelId === LIQUID_16_ID) env.useWasmCache = false;
+        env.customCache = {
+            match: modelId === LIQUID_16_ID ? makeLiquid16Cache(modelId, request.plan, read) : read,
+            put() { throw new Error('Model files are read-only during loading'); },
+        };
     }
 
     const plans = [request.plan, request.fallback].filter(Boolean);
@@ -207,6 +263,7 @@ async function load(request) {
 // ─── Inference ───────────────────────────────────────────────────────────────
 
 async function toRawImage(request) {
+    const { RawImage } = library;
     if (request.image) {
         // Decoded and sized on the main thread, transferred without a copy.
         const bitmap = request.image;
@@ -238,6 +295,7 @@ async function runInference(request) {
             image,
             imageKey: request.imageKey ?? null,
             prompt: request.prompt,
+            systemPrompt: request.systemPrompt,
             chatHistory: request.chatHistory ?? [],
             maxNewTokens: request.maxNewTokens,
             temperature: request.temperature,

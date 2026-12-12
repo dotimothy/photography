@@ -613,6 +613,10 @@ try {
     await expectPhotoScale(1);
     await pair(px, py, 75, false);
     await page.evaluate(() => { window.testHand = null; window.handleNav('about.html', true, true); });
+    const toggle = album.locator('#about-3d-toggle');
+    await toggle.waitFor();
+    assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+    await toggle.click();
     const picker = album.locator('#about-section-picker');
     await album.locator('#about-hand-hint').waitFor();
     assert.equal(await album.locator('.hand-launcher').count(), 0);
@@ -652,6 +656,8 @@ try {
     // Direct About URLs can opt into tracking on mobile.
     await page.goto(base + '/about.html?mode=3d&hands=1', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.portfolioHandControls?.metrics);
+    assert.equal(await page.locator('#about-3d-toggle').getAttribute('aria-pressed'), 'false');
+    await page.locator('#about-3d-toggle').click();
     await aboutSwipe(page, -65, 0);
     assert.equal(await page.locator('#about-section-picker').inputValue(), '1');
     assert.equal(await page.evaluate(() => testStreams.length), 1);

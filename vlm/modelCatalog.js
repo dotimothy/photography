@@ -32,6 +32,18 @@ export const RUNTIME_FILE = Object.freeze({
     runtime: true,
 });
 
+// Newer models use the v4 ONNX backend. Keep its binary and module on the same ORT build.
+export const TRANSFORMERS_V4_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js';
+export const ORT_V4_DIST = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/';
+const wasmV4 = 'ort-wasm-simd-threaded.asyncify.wasm';
+const RUNTIME_V4_FILE = Object.freeze({
+    url: ORT_V4_DIST + wasmV4, path: wasmV4, size: 26_861_777, runtime: true,
+});
+
+export function runtimeFileFor(model) {
+    return model?.family === 'lfm2vl' || model?.family === 'gemma4' ? RUNTIME_V4_FILE : RUNTIME_FILE;
+}
+
 /** Transformers.js dtype → file suffix (utils/dtypes.js: DEFAULT_DTYPE_SUFFIX_MAPPING). */
 export const DTYPE_SUFFIX = Object.freeze({
     fp32: '', fp16: '_fp16', q8: '_quantized', int8: '_int8', uint8: '_uint8',
@@ -75,7 +87,7 @@ const MB = 1e6;
  * @typedef {Object} LocalModel
  * @property {string}  id            Hugging Face repository.
  * @property {string}  name          Display name.
- * @property {'smolvlm'|'fastvlm'|'lfm2vl'} family  Selects the prompt/processor path in the worker.
+ * @property {'smolvlm'|'fastvlm'|'lfm2vl'|'gemma4'} family  Selects the prompt/processor path in the worker.
  * @property {number}  bytes         Approximate model download for a WebGPU (shader-f16) or CPU device,
  *                                  not counting the shared 21.6 MB runtime.
  * @property {number}  [bytesNoF16]  Approximate download for WebGPU without shader-f16.
@@ -85,6 +97,16 @@ const MB = 1e6;
  * @property {string[]} tags
  * @property {string}  [unavailable] Reason the model cannot run in this build.
  */
+
+export const LIQUID_16_ID = 'LiquidAI/LFM2.5-VL-1.6B-ONNX';
+export const LIQUID_3_ID = 'LiquidAI/LFM2.5-VL-3B-ONNX';
+export const GEMMA_4_ID = 'onnx-community/gemma-4-E2B-it-ONNX';
+
+// The 1.6B repository predates the standard Transformers.js graph names.
+export const LIQUID_16_GRAPH_NAMES = Object.freeze({
+    vision_encoder: 'embed_images',
+    decoder_model_merged: 'decoder',
+});
 
 /** @type {LocalModel[]} */
 const BUILT_IN = [
@@ -113,18 +135,25 @@ const BUILT_IN = [
         bytes: 394 * MB, bytesNoF16: 489 * MB, inputSize: 512, backend: 'WebGPU or CPU',
         note: 'Newer mid-size model; needs a laptop-class device.', tags: [],
     },
-    // Both LFM2.5-VL variants need vlm/lfm2vlModel.js + vlm/lfm2vlProcessor.js (a port of
-    // Liquid AI's ONNX Runtime pipeline). Those files are not in the repository, so the
-    // models cannot run; they stay listed so a saved selection still resolves to a name.
     {
         id: 'LiquidAI/LFM2.5-VL-450M-ONNX', name: 'Liquid LFM2.5-VL 450M', family: 'lfm2vl',
-        bytes: 675 * MB, inputSize: 512, backend: 'WebGPU', note: 'Custom runtime.', tags: [],
-        unavailable: 'Not available in this build',
+        bytes: 809 * MB, bytesNoF16: 815 * MB, inputSize: 512, backend: 'WebGPU or CPU',
+        note: 'Liquid AI’s compact vision model. WebGPU recommended.', tags: ['large'],
     },
     {
-        id: 'LiquidAI/LFM2.5-VL-1.6B-ONNX', name: 'Liquid LFM2.5-VL 1.6B', family: 'lfm2vl',
-        bytes: 1800 * MB, inputSize: 512, backend: 'WebGPU', note: 'Custom runtime.', tags: ['large'],
-        unavailable: 'Not available in this build',
+        id: LIQUID_16_ID, name: 'Liquid LFM2.5-VL 1.6B', family: 'lfm2vl',
+        bytes: 1761 * MB, bytesNoF16: 2029 * MB, inputSize: 512, backend: 'WebGPU recommended',
+        note: 'Quantized vision encoder and decoder. Desktop recommended.', tags: ['large'],
+    },
+    {
+        id: LIQUID_3_ID, name: 'Liquid LFM2.5-VL 3B', family: 'lfm2vl',
+        bytes: 3417 * MB, bytesNoF16: 3941 * MB, inputSize: 512, backend: 'WebGPU recommended',
+        note: 'Larger Liquid vision model with quantized weights. Requires several GB of memory.', tags: ['large'],
+    },
+    {
+        id: GEMMA_4_ID, name: 'Gemma 4 E2B', family: 'gemma4',
+        bytes: 3402 * MB, bytesNoF16: 3951 * MB, inputSize: 768, backend: 'WebGPU recommended',
+        note: 'Google’s Gemma 4 vision model. Requires several GB of memory.', tags: ['large'],
     },
 ];
 
@@ -172,22 +201,62 @@ export function estimatedBytes(model, deviceClass) {
  */
 export function resolvePlan(model, availablePaths, deviceClass) {
     const available = availablePaths instanceof Set ? availablePaths : new Set(availablePaths);
-    const preferences = DTYPE_PREFERENCES[deviceClass] ?? DTYPE_PREFERENCES.wasm;
+    const liquid = model?.family === 'lfm2vl';
+    const gemma = model?.family === 'gemma4';
+    const legacyLiquid = model?.id === LIQUID_16_ID;
+    const liquid3 = model?.id === LIQUID_3_ID;
+    const modules = gemma ? [...MODULES, 'audio_encoder'] : MODULES;
+    const preferences = liquid ? {
+        embed_tokens: deviceClass === 'webgpu' ? ['fp32'] : ['fp16', 'fp32'],
+        vision_encoder: deviceClass === 'webgpu-f16' && !legacyLiquid && !liquid3 ? ['fp16', 'q4'] : ['q4'],
+        decoder_model_merged: ['q4'],
+    } : (DTYPE_PREFERENCES[deviceClass] ?? DTYPE_PREFERENCES.wasm);
+    const gemmaDtypes = deviceClass === 'webgpu-f16' ? ['q4f16', 'q4'] : ['q4'];
     const dtype = {}, files = [], missing = [];
 
-    for (const file of REQUIRED_CONFIG_FILES) (available.has(file) ? files : missing).push(file);
+    for (const file of REQUIRED_CONFIG_FILES) {
+        if (legacyLiquid && file === 'preprocessor_config.json') continue; // embedded in processor_config.json
+        (available.has(file) ? files : missing).push(file);
+    }
     for (const file of OPTIONAL_CONFIG_FILES) if (available.has(file)) files.push(file);
+    if ((legacyLiquid || gemma) && !available.has('chat_template.jinja')) missing.push('chat_template.jinja');
 
-    for (const module of MODULES) {
-        const choice = preferences[module].find(candidate => available.has(onnxPath(module, candidate)));
-        if (!choice) { missing.push(onnxPath(module, preferences[module][0])); continue; }
+    for (const module of modules) {
+        const candidates = gemma ? gemmaDtypes : preferences[module];
+        const graph = (legacyLiquid && LIQUID_16_GRAPH_NAMES[module]) || module;
+        const pathsFor = candidate => {
+            const base = onnxPath(graph, candidate);
+            const count = liquid3 && module === 'decoder_model_merged' ? 5
+                : gemma || (liquid && (module !== 'embed_tokens' || candidate !== 'fp32')) ? 1 : 0;
+            return [base, ...Array.from({ length: count }, (_, i) => `${base}_data${i ? `_${i}` : ''}`)];
+        };
+        const choice = candidates.find(candidate => pathsFor(candidate).every(path => available.has(path)));
+        if (!choice) {
+            missing.push(...pathsFor(candidates[0]).filter(path => !available.has(path)));
+            continue;
+        }
         dtype[module] = choice;
-        const base = onnxPath(module, choice);
-        files.push(base);
-        // External-data shards sit next to the graph as <name>.onnx_data[_N].
-        for (const path of available) if (path.startsWith(`${base}_data`)) files.push(path);
+        const paths = pathsFor(choice);
+        files.push(...paths);
+        if (!liquid && !gemma) {
+            const [base] = paths;
+            for (const path of available) if (path.startsWith(`${base}_data`)) files.push(path);
+        }
     }
     return { complete: missing.length === 0 && !!model && !model.unavailable, dtype, files, missing };
+}
+
+export function downloadTimeRemaining(loaded, total, bytesPerSecond) {
+    if (![loaded, total, bytesPerSecond].every(Number.isFinite)
+        || loaded < 0 || total <= loaded || bytesPerSecond <= 0) return '';
+    const seconds = Math.ceil((total - loaded) / bytesPerSecond);
+    if (!Number.isFinite(seconds)) return '';
+    if (seconds < 60) return `${seconds}s left`;
+    const minutes = Math.ceil(seconds / 60);
+    if (minutes < 60) return `${minutes}m left`;
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return remainder ? `${hours}h ${remainder}m left` : `${hours}h left`;
 }
 
 export function formatBytes(bytes) {

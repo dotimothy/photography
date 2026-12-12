@@ -33,14 +33,14 @@ function applyConfig() {
   else manager.selectModel(c.model);
   overlay._customSystemPrompt = c.systemPrompt;
 }
-export async function openInspector(container = document.body, image = null) {
+export async function openInspector(container = document.body, image = null, { documentContext } = {}) {
   if (!overlay) {
     if (!initializing)
       initializing = (async () => {
         window.VLM_MANUAL_INIT = true;
         window.VLM_SETTINGS = config();
-        const module = await import("../../vlm/GalleryVLMOverlay.js");
-        [overlay] = module.initGalleryVLM({ autoStart: false });
+        const module = await import("../../vlm/GalleryVLMOverlay.js?v=36");
+        [overlay] = module.initGalleryVLM({ autoStart: false, documentContext });
         window.addEventListener("gallery-image-changed", (event) =>
           overlay._setImage(event.detail.src, event.detail.name),
         );

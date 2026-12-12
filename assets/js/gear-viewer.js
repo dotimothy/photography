@@ -3,6 +3,7 @@ const viewer = document.getElementById('gear-viewer');
 const stage = document.getElementById('gear-preview');
 const select = document.getElementById('gear-product');
 const link = document.getElementById('gear-product-link');
+const selectedSpecs = document.getElementById('gear-selected-specs');
 const list = section.querySelector('.gear-bag-body');
 const products = [...list.querySelectorAll('[data-gear]')];
 
@@ -429,6 +430,7 @@ async function start() {
         yaw = lenses[id] ? .05 : id === 'samsung' || id === 'pixel' ? -.30 : .38;
         pitch = lenses[id] ? .46 : .24;
         link.href = product.href;
+        selectedSpecs.replaceChildren(product.closest('li').querySelector('dl').cloneNode(true));
         stage.title = `${select.selectedOptions[0].textContent} · Rotate 3D View`;
         stage.setAttribute('aria-label', stage.title);
         stage.setAttribute('aria-description', 'Use the arrow keys to rotate.');

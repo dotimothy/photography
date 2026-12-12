@@ -155,7 +155,7 @@
             settings.innerHTML = `
                 <div class="setting-category" style="margin-top:14px">Performance</div>
                 <div class="setting-row">
-                    <label class="setting-label" for="settings-performance-profile">Rendering quality</label>
+                    <label class="setting-label" for="settings-performance-profile">Rendering Quality</label>
                     <select class="setting-select" id="settings-performance-profile" data-site-performance-select>${profileOptions()}</select>
                 </div>
                 <label class="setting-row" style="cursor:pointer">

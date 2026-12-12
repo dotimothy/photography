@@ -10,6 +10,14 @@
  * Controls share one height token (--vlm-hit: 36px with a mouse, 44px on touch).
  */
 
+const DEFAULT_DOCK_WIDTH = 600;
+const COMPACT_DOCK_WIDTH = 475;
+const DOCK_CONTENT_SPACE = 200;
+
+export function defaultDockWidth(viewportWidth) {
+    return Math.min(DEFAULT_DOCK_WIDTH, Math.max(COMPACT_DOCK_WIDTH, viewportWidth - DOCK_CONTENT_SPACE));
+}
+
 const TOKENS = `
     --vlm-ink: #03060d;
     --vlm-surface: #070c18;
@@ -159,7 +167,8 @@ export const PANEL_CSS = `
     position: fixed;
     top: 0;
     right: 0;
-    width: 380px;
+    box-sizing: border-box;
+    width: clamp(${COMPACT_DOCK_WIDTH}px, calc(100vw - ${DOCK_CONTENT_SPACE}px), ${DEFAULT_DOCK_WIDTH}px);
     max-width: 100vw;
     height: 100vh;
     height: 100dvh;
@@ -268,14 +277,25 @@ export const PANEL_CSS = `
 .vlm-toolbar-spacer { flex: 1; min-width: 0; }
 
 .vlm-model-select.vlm-btn {
-    display: block;
+    display: flex;
     flex: 1 1 110px;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    justify-content: flex-start;
+    gap: 5px;
     text-align: left;
     border-color: transparent;
     background: transparent;
+}
+.vlm-model-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.vlm-model-device {
+    flex-shrink: 0;
+    color: var(--vlm-accent);
+    font-size: 0.72rem;
 }
 .vlm-model-select + .vlm-toolbar-spacer { flex: 0; }
 
@@ -319,6 +339,10 @@ export const PANEL_CSS = `
     font-size: 16px;
 }
 .vlm-options-note { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; color: var(--vlm-text-3); line-height: 1.45; }
+.vlm-document .vlm-mode-tabs,
+.vlm-document .vlm-exif-bypass-btn,
+.vlm-document .vlm-direct-links-btn,
+.vlm-document .vlm-options-note { display: none; }
 .vlm-font-btns { display: inline-flex; gap: 2px; }
 
 /* ── Current photo strip + EXIF drawer ───────────────────────── */
@@ -396,12 +420,15 @@ export const PANEL_CSS = `
 .vlm-notice-title { margin: 0 0 4px; font-size: 15px; font-weight: 500; color: var(--vlm-text); }
 .vlm-notice-body { margin: 0; font-size: 13px; color: var(--vlm-text-2); line-height: 1.5; }
 .vlm-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.vlm-gate > .vlm-notice-compact {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+}
+.vlm-notice-compact .vlm-notice-title { margin: 0; }
 .vlm-notice.vlm-notice-error { border-color: rgba(255, 123, 114, 0.45); }
 .vlm-meter { margin-top: 12px; }
-.vlm-meter-track { height: 6px; border-radius: 3px; background: rgba(148, 190, 220, 0.14); overflow: hidden; }
-.vlm-meter-fill { height: 100%; width: 0%; border-radius: 3px; background: var(--vlm-accent); transition: width 0.3s ease; }
-.vlm-meter-track.vlm-meter-indeterminate .vlm-meter-fill { width: 35%; animation: vlm-slide 1.4s ease-in-out infinite; }
-@keyframes vlm-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(300%); } }
 .vlm-meter-text {
     display: flex;
     justify-content: space-between;
@@ -456,10 +483,17 @@ export const PANEL_CSS = `
 .vlm-msg-assistant {
     align-self: stretch;
     max-width: 100%;
-    background: transparent;
+    min-width: 0;
+    padding: 12px 14px;
+    background: var(--vlm-ink);
     color: var(--vlm-text);
-    border: 1px solid transparent;
-    border-bottom-left-radius: 4px;
+    border: 1px solid var(--vlm-line);
+}
+.vlm-response-label {
+    margin-bottom: 8px;
+    color: var(--vlm-text-2);
+    font-size: 0.8em;
+    font-weight: 700;
 }
 /* Finished answers that are scrolled away cost nothing to keep around. */
 .vlm-msg-assistant.vlm-msg-settled:not(.vlm-has-map) { content-visibility: auto; contain-intrinsic-size: auto 120px; }
@@ -479,7 +513,7 @@ export const PANEL_CSS = `
 .vlm-msg-text.vlm-md p { margin: 0 0 8px; }
 .vlm-md > :last-child, .vlm-md-tail > :last-child { margin-bottom: 0 !important; }
 .vlm-md-tail:empty { display: none; }
-.vlm-msg-text.vlm-md h1, .vlm-msg-text.vlm-md h2, .vlm-msg-text.vlm-md h3, .vlm-msg-text.vlm-md h4 {
+.vlm-msg-text.vlm-md h1, .vlm-msg-text.vlm-md h2, .vlm-msg-text.vlm-md h3, .vlm-msg-text.vlm-md h4, .vlm-msg-text.vlm-md h5, .vlm-msg-text.vlm-md h6 {
     margin: 10px 0 4px;
     font-size: 1.05em;
     font-weight: 500;
@@ -498,6 +532,7 @@ export const PANEL_CSS = `
 .vlm-msg-text.vlm-md pre code { padding: 0; background: none; white-space: pre; }
 .vlm-msg-text.vlm-md ul, .vlm-msg-text.vlm-md ol { margin: 4px 0 8px; padding-left: 20px; }
 .vlm-msg-text.vlm-md li { margin: 2px 0; }
+.vlm-msg-text.vlm-md img { max-width: 100%; height: auto; }
 .vlm-msg-text.vlm-md strong { font-weight: 700; color: #fff; }
 .vlm-msg-text.vlm-md blockquote { margin: 8px 0; padding-left: 10px; border-left: 2px solid var(--vlm-accent-line); color: var(--vlm-text-2); }
 .vlm-msg-text.vlm-md a { color: var(--vlm-accent); text-decoration: underline; text-underline-offset: 2px; }
@@ -551,7 +586,6 @@ export const PANEL_CSS = `
     min-width: 0;
 }
 .vlm-gen-stats .vlm-stat-live { color: var(--vlm-warn); }
-.vlm-msg-copy.vlm-btn { min-height: calc(var(--vlm-hit) - 8px); font-size: 12px; padding: 0 10px; }
 
 /* ── Location card (interactive map inside an answer) ────────── */
 .vlm-map-embeds { margin-top: 10px; }
@@ -956,7 +990,8 @@ export const PANEL_CSS = `
     /* Until the model can answer, the sheet is the download notice: it rises far enough that the
        notice and its action button fit above the composer instead of scrolling under it. */
     .vlm-panel.vlm-gated:not(.vlm-iframe-mode):not(.vlm-fullscreen) { height: min(calc(var(--vlm-vvh, 100dvh) - 12px), max(72dvh, 520px)); }
-    .vlm-gate > .vlm-notice { margin: 8px var(--vlm-gutter); padding: 12px; }
+    .vlm-gate > .vlm-notice { margin: 8px var(--vlm-gutter); }
+    .vlm-gate > .vlm-notice:not(.vlm-notice-compact) { padding: 12px; }
     .vlm-panel.vlm-fullscreen { bottom: var(--vlm-kb, 0px) !important; height: auto !important; top: 0 !important; }
     .vlm-panel.vlm-kb-open { padding-bottom: 0 !important; }
     .vlm-panel.vlm-dragging { transition: none !important; }
@@ -1061,7 +1096,6 @@ export const PANEL_CSS = `
         transition-duration: 0.001ms !important;
     }
     .vlm-map-pin::after { display: none; }
-    .vlm-meter-track.vlm-meter-indeterminate .vlm-meter-fill { width: 100%; opacity: 0.4; transform: none; }
 }
 `;
 
@@ -1081,5 +1115,9 @@ export const ICONS = Object.freeze({
     mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
     speakerOn: svg('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
     speakerOff: svg('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="m17 9.5 5 5M22 9.5l-5 5"/>'),
+    play: svg('<path d="m8 5 12 7-12 7z"/>'),
+    copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+    retry: svg('<path d="M3 11a9 9 0 1 1 2 7M3 5v6h6"/>'),
+    check: svg('<path d="m5 12 4 4L19 6"/>'),
     stop: svg('<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>', 16),
 });

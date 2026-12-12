@@ -6,7 +6,7 @@
  * and model as arguments. Nothing in this file touches the network.
  */
 
-export const DEFAULT_MAX_NEW_TOKENS = 512;
+export const DEFAULT_MAX_NEW_TOKENS = 1024;
 /** Streamed text is posted at most once per this many milliseconds (about two frames at 60 Hz). */
 export const TOKEN_FLUSH_MS = 32;
 
@@ -84,10 +84,10 @@ export function isRepeating(ids, { minLen = 6, maxLen = 48, repeats = 3 } = {}) 
  *  smolvlm  content blocks: [{ type: 'image' }, { type: 'text', text }]
  *  fastvlm  plain strings with an inline <image> token
  */
-export function buildMessages(family, history, prompt) {
+export function buildMessages(family, history, prompt, systemPrompt) {
     const turns = [...(history ?? []), { role: 'user', content: prompt }];
     let imageInserted = false;
-    return turns.map((turn) => {
+    const messages = turns.map((turn) => {
         const withImage = turn.role === 'user' && !imageInserted;
         if (withImage) imageInserted = true;
         if (family === 'fastvlm') return { role: turn.role, content: withImage ? `<image>${turn.content}` : turn.content };
@@ -95,6 +95,8 @@ export function buildMessages(family, history, prompt) {
         if (withImage) blocks.unshift({ type: 'image' });
         return { role: turn.role, content: blocks };
     });
+    if (systemPrompt) messages.unshift({ role: 'system', content: systemPrompt });
+    return messages;
 }
 
 function pairs(history) {
@@ -178,7 +180,7 @@ export function describeLoadError(message) {
  * @param {boolean} [deps.imageSplitting=false]  SmolVLM only: tile the image into extra 512px crops.
  * @param {() => number} [deps.now]
  */
-export function createInferenceEngine({ lib, processor, model, family, imageSplitting = false, now = () => performance.now() }) {
+export function createInferenceEngine({ lib, processor, model, family, imageSplitting = false, reuseDecoderCache = true, now = () => performance.now() }) {
     const state = { session: null, image: { key: null, features: null }, activeKey: null, imageHit: false, visionRuns: 0 };
 
     // Memoise the vision encoder by image. generate() calls model.encode_image
@@ -199,9 +201,15 @@ export function createInferenceEngine({ lib, processor, model, family, imageSpli
     }
 
     async function prepareInputs(messages, image) {
-        if (family === 'fastvlm') {
+        if (family === 'gemma4') {
+            const text = processor.apply_chat_template(messages, { add_generation_prompt: true, enable_thinking: false });
+            return processor(text, image, null, { add_special_tokens: false });
+        }
+        if (family === 'fastvlm' || family === 'lfm2vl') {
             const text = processor.apply_chat_template(messages, { add_generation_prompt: true });
-            return processor(image, text, { add_special_tokens: false });
+            return processor(image, text, family === 'lfm2vl'
+                ? { add_special_tokens: false, do_image_splitting: imageSplitting }
+                : { add_special_tokens: false });
         }
         const text = processor.apply_chat_template(messages, { tokenize: false, add_generation_prompt: true });
         // Without splitting the image is one 512px tile (64 visual tokens) instead of up to 17 tiles.
@@ -219,12 +227,12 @@ export function createInferenceEngine({ lib, processor, model, family, imageSpli
      * @returns {Promise<{ text: string, tokenCount: number, avgTps: number|null, stats: object }>}
      */
     async function generate(request, hooks = {}) {
-        const { image, imageKey = null, prompt, chatHistory = [], maxNewTokens = DEFAULT_MAX_NEW_TOKENS, temperature = 0 } = request;
+        const { image, imageKey = null, prompt, systemPrompt, chatHistory = [], maxNewTokens = DEFAULT_MAX_NEW_TOKENS, temperature = 0 } = request;
         const started = now();
 
         const continued = continuationTurns(state.session, imageKey, chatHistory);
         const priorTurns = continued ? state.session.turns : pairs(chatHistory);
-        const messages = buildMessages(family, continued ?? chatHistory, prompt);
+        const messages = buildMessages(family, continued ?? chatHistory, prompt, systemPrompt);
         const inputs = await prepareInputs(messages, image);
         const ids = toIds(inputs.input_ids);
         const prepared = now();
@@ -302,11 +310,14 @@ export function createInferenceEngine({ lib, processor, model, family, imageSpli
         const answer = text.trim();
         const sequence = output?.sequences ? toIds(output.sequences) : null;
         const aborted = !!hooks.shouldStop?.();
-        if (sequence && output.past_key_values && imageKey != null && !aborted) {
-            state.session = { imageKey, turns: [...priorTurns, { sent: prompt, answer }], ids: sequence, pkv: output.past_key_values };
-        } else {
-            disposeCache(output?.past_key_values);
+        const keepHistory = sequence && imageKey != null && !aborted;
+        if (keepHistory) {
+            state.session = {
+                imageKey, turns: [...priorTurns, { sent: prompt, answer }], ids: sequence,
+                pkv: reuseDecoderCache ? output.past_key_values : null,
+            };
         }
+        if (!keepHistory || !reuseDecoderCache) disposeCache(output?.past_key_values);
 
         const seconds = firstTokenAt === null ? 0 : (finished - firstTokenAt) / 1000;
         const avgTps = seconds > 0 ? parseFloat((generated.length / seconds).toFixed(1)) : null;

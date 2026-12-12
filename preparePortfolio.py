@@ -11,6 +11,7 @@ Features:
 - Auto-Logging and Profiling
 """
 
+from modules.cleanup import clean_paths
 import os
 import shutil
 
@@ -295,16 +296,14 @@ def main():
         profiler.start('Cleanup')
         if args.full_clean and os.path.exists('./build'):
             print(" - [Full Clean] Removing build directory")
-            shutil.rmtree('./build')
-            if os.path.exists(PORTFOLIO_CSV_PATH): os.remove(PORTFOLIO_CSV_PATH)
+            clean_paths(['./build', PORTFOLIO_CSV_PATH])
         elif args.clean and os.path.exists(PORTFOLIOS_ROOT):
             print(" - [Fast Clean] Removing HTML/JSON/Thumbs (Keeping Fulls)")
-            for g in os.listdir(PORTFOLIOS_ROOT):
-                for item in ['index.html', 'license.html', 'immersive.html', 'thumbs', 'metadata', 'js', 'css']:
-                    p = os.path.join(PORTFOLIOS_ROOT, g, item)
-                    if os.path.exists(p):
-                        if os.path.isdir(p): shutil.rmtree(p)
-                        else: os.remove(p)
+            clean_paths(
+                os.path.join(PORTFOLIOS_ROOT, gallery, item)
+                for gallery in os.listdir(PORTFOLIOS_ROOT)
+                for item in ['index.html', 'license.html', 'immersive.html', 'thumbs', 'metadata', 'js', 'css']
+            )
         profiler.stop('Cleanup')
         print(f"{color.BOLD}*** Step 0 Completed in {time.time() - step0_start:.2f}s ***{color.END}")
 

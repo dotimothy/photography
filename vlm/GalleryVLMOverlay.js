@@ -29,7 +29,7 @@
  *   first location       InspectorMap.js, Leaflet and map tiles
  */
 
-import { VLMManager } from './VLMManager.js?v=12';
+import { VLMManager } from './VLMManager.js?v=22';
 import {
     ModelGate,
     describeModel,
@@ -40,8 +40,8 @@ import {
     mayContainMath,
     thumbnailFor,
     titleCase,
-} from './InspectorCore.js?v=1';
-import { ICONS, PANEL_CSS, TOGGLE_CSS } from './inspectorStyles.js?v=1';
+} from './InspectorCore.js?v=7';
+import { defaultDockWidth, ICONS, PANEL_CSS, TOGGLE_CSS } from './inspectorStyles.js?v=8';
 
 // Pinned CDN builds (exact versions with Subresource Integrity).
 const CDN = Object.freeze({
@@ -61,8 +61,6 @@ const CDN = Object.freeze({
 
 /** Keep at most this many message nodes in the DOM; older ones are dropped from view. */
 const MAX_DOM_MESSAGES = 40;
-/** Width of the docked panel until the visitor resizes it. */
-const DEFAULT_DOCK_WIDTH = 380;
 /** At or below this viewport width the panel is a bottom sheet. */
 const SHEET_BREAKPOINT = 600;
 
@@ -254,11 +252,8 @@ function _loadKaTeX() {
  * Returns an HTML string. Requires marked (and optionally katex) to be loaded.
  */
 function _renderMarkdown(text) {
-    if (!text || !_markedReady) {
-        // Fallback: plain-text safe escape
-        return text
-            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
+    const escape = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (!text || !_markedReady) return escape(text ?? '');
 
     // --- Protect LaTeX blocks before passing to marked ---
     const latexStore = [];
@@ -276,22 +271,47 @@ function _renderMarkdown(text) {
     });
 
     // Render markdown
-    let html = marked.parse(safe, { breaks: true, gfm: true });
+    const renderer = new marked.Renderer();
+    renderer.html = escape;
+    const html = marked.parse(safe, {
+        breaks: true,
+        gfm: true,
+        renderer,
+        walkTokens(token) {
+            if (token.type !== 'link' && token.type !== 'image') return;
+            const href = token.href.trim();
+            if (!/^(?:https?:|mailto:|#|\/(?!\/)|\.\.?\/)/i.test(href)) token.href = '#';
+        },
+    });
 
-    // Restore LaTeX placeholders
-    if (latexStore.length) {
-        html = html.replace(/%%LATEX(\d+)%%/g, (_, idx) => {
-            const { display, src } = latexStore[Number(idx)];
-            if (_katexReady) {
+    if (!latexStore.length) return html;
+
+    // Typeset math in text nodes only. Link and image attributes may also
+    // contain dollar signs, and must never receive KaTeX markup.
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+    const mathNodes = [];
+    while (walker.nextNode()) {
+        if (/%%LATEX\d+%%/.test(walker.currentNode.data)) mathNodes.push(walker.currentNode);
+    }
+    for (const node of mathNodes) {
+        const inCode = node.parentElement?.closest('code, pre');
+        const fragment = document.createElement('template');
+        fragment.innerHTML = escape(node.data).replace(/%%LATEX(\d+)%%/g, (placeholder, idx) => {
+            const math = latexStore[Number(idx)];
+            if (!math) return placeholder;
+            const { display, src } = math;
+            if (_katexReady && !inCode) {
                 try {
                     return katex.renderToString(src, { displayMode: display, throwOnError: false });
                 } catch (_) { /* fall through to raw */ }
             }
-            return display ? `$$${src}$$` : `$${src}$`;
+            return escape(display ? `$$${src}$$` : `$${src}$`);
         });
+        node.replaceWith(fragment.content);
     }
-
-    return html;
+    return template.innerHTML;
 }
 
 // ─── Three.js render freeze during inference ──────────────────────────────────
@@ -340,6 +360,13 @@ function injectCSS() {
 /** The full panel sheet, added the first time the panel is shown. */
 function injectPanelCSS() {
     _injectStyle('vlm-panel-css', PANEL_CSS);
+    if (!document.getElementById('vlm-progress-css')) {
+        const progressStyle = document.createElement('link');
+        progressStyle.id = 'vlm-progress-css';
+        progressStyle.rel = 'stylesheet';
+        progressStyle.href = new URL('./progress.css', import.meta.url).href;
+        document.head.appendChild(progressStyle);
+    }
     // Every page already loads Roboto; add the medium and bold cuts only where they are missing.
     const links = [...document.querySelectorAll('link[href*="fonts.googleapis.com"][href*="Roboto"]')];
     if (links.some(link => /500/.test(link.href) && /700/.test(link.href))) return;
@@ -375,7 +402,6 @@ class StreamingMarkdown {
             return;
         }
         this.el.classList.add('vlm-md');
-        this.source = text;
         const boundary = findStableBoundary(text, this.committed);
         if (boundary > this.committed) {
             this._template.innerHTML = _renderMarkdown(text.slice(this.committed, boundary));
@@ -389,24 +415,12 @@ class StreamingMarkdown {
         }
     }
 
-    /**
-     * Final render. Blocks committed while streaming are already exact, so only the
-     * unfinished tail is rendered again; `full` re-renders everything (used once KaTeX
-     * arrives, so math in earlier blocks is typeset too).
-     */
-    finish(text, { full = false } = {}) {
+    // Parse the full reply so reference links, loose lists and other constructs
+    // that span streaming chunks resolve in their final context.
+    finish(text) {
         if (!_markedReady) { this.el.textContent = text; return; }
         this.el.classList.add('vlm-md');
-        const prefixIntact = this.committed > 0 && this.tail.isConnected &&
-            this.source?.slice(0, this.committed) === text.slice(0, this.committed);
-        if (full || !prefixIntact) {
-            this.el.innerHTML = _renderMarkdown(text);
-        } else {
-            this._template.innerHTML = _renderMarkdown(text.slice(this.committed));
-            this.tail.replaceWith(this._template.content);
-        }
-        this.committed = text.length;
-        this.lastTail = null;
+        this.el.innerHTML = _renderMarkdown(text);
     }
 }
 
@@ -415,25 +429,36 @@ class StreamingMarkdown {
 const _RESPONSE_LENGTH_INSTRUCTION =
     'Keep each response under 100 words unless the user explicitly requests a different length or a more detailed response. ';
 
+const _DOCUMENT_SYSTEM_PROMPT =
+    _RESPONSE_LENGTH_INSTRUCTION +
+    'Answer questions about the portfolio license using the text below. Distinguish the photography and source code terms. ' +
+    'Cite the relevant section when possible. If the text does not answer the question, say so. Do not provide legal advice.';
+
+const DOCUMENT_SUGGESTED_PROMPTS = [
+    'How can I share a photo?',
+    'Can I use the source code?',
+    'What attribution is required?',
+];
+
+const _PHOTO_SCOPE_INSTRUCTION =
+    'Stay focused on the current photograph and relevant follow-up questions. Ground answers in visible details or the supplied photo metadata. ' +
+    'Describe subjects, setting, composition, light, color, mood, or technique when relevant. State uncertainty when the image or metadata cannot establish a detail. ' +
+    'First decide whether the visitor’s question is connected to this photo. For a mixed request, answer just the photo-related part. ' +
+    'If the question is unrelated, skip the requested fact or task and reply only: “I’d be happy to help with a question about this photo!” ' +
+    'For example, when the picture is a bird, redirect a question about the capital of Canada or how to sort an array. Answer a question about the bird’s appearance.';
+
 const _GALLERY_SYSTEM_PROMPT =
     _RESPONSE_LENGTH_INSTRUCTION +
-    'You are an AI assistant embedded in a photography portfolio. ' +
-    'A photograph is provided with every message. ' +
-    'Answer questions directly and precisely — lead with the specific answer, then add supporting detail only if it adds value. ' +
-    'Answer any question relating to the image: subjects, scene, composition, lighting, color, mood, technique, and storytelling. ' +
-    'IMPORTANT — camera settings rule: do NOT mention, guess, or estimate any technical camera parameter (camera make/model, lens, focal length, aperture, shutter speed, ISO, exposure) ' +
-    'unless the user explicitly asks about camera settings or gear. ' +
-    'You cannot read EXIF from pixels — any guess will be wrong. If the user asks about settings, a separate system will answer from verified EXIF data. ' +
-    'Only refuse if the request has absolutely no connection to the image (e.g. unrelated coding, math). ' +
-    'In that case respond only with: "I can only answer questions about this photograph." ' +
-    'Use markdown formatting (bold, lists, headings) to structure responses clearly.';
+    'You are the AI Inspector in a photography portfolio. Sound warm, curious, and lightly enthusiastic. Lead with a specific observation or a direct answer. ' +
+    _PHOTO_SCOPE_INSTRUCTION + ' ' +
+    'Discuss camera settings or gear only when asked. Use verified photo metadata for exact settings and say when the metadata is missing. ' +
+    'Use Markdown when it helps the visitor scan the response.';
 
 const _GALLERY_LIVE_PROMPT =
-    _RESPONSE_LENGTH_INSTRUCTION +
-    'You are an AI assistant in a live voice conversation about a photograph. ' +
-    'Keep every reply to 2–3 sentences maximum — you are being read aloud. ' +
-    'Be direct and conversational. No lists, no headings, no markdown. ' +
-    'Do not mention, guess, or estimate camera settings unless explicitly asked.';
+    'You are an AI Inspector in a live voice conversation about a photograph. Sound warm and engaged. ' +
+    'Keep replies to two or three sentences and use plain conversational language for reading aloud. ' +
+    'Discuss camera settings only when asked and use verified metadata for exact values. ' +
+    _PHOTO_SCOPE_INSTRUCTION;
 
 const _ABOUT_SYSTEM_PROMPT =
     _RESPONSE_LENGTH_INSTRUCTION +
@@ -444,8 +469,8 @@ const _ABOUT_SYSTEM_PROMPT =
     'Primary camera: Sony Alpha A7 IV with lenses: Sony FE 28-70mm F/3.5-5.6, Sony FE 50mm F/1.8, Tamron 70-300mm F/4.5-6.3, Samyang 12mm F/2.0; secondary: Canon EOS Rebel T5 with lenses: Canon EF 70-300mm F/4-5.6, Canon EF 18-55mm F/3.5-5.6; mobile: Samsung S24 Ultra and Pixel 9 Pro. ' +
     'He is known for astrophotography (Milky Way, Orion Nebula) and National Parks landscape photography. ' +
     'When shown an image, describe what you see and connect it to the photographer\'s story where relevant. ' +
-    'Answer any question about Timothy\'s background, gear, specialties, philosophy, or the images shown. ' +
-    'Use markdown formatting (bold, lists) to structure your responses clearly.';
+    'Sound warm and lightly enthusiastic. Mention the photographer’s background or gear when it directly helps explain the current photo. ' +
+    _PHOTO_SCOPE_INSTRUCTION + ' Use Markdown when it helps the visitor scan the response.';
 
 // ─── GalleryVLMOverlay Class ─────────────────────────────────────────────────
 
@@ -463,9 +488,10 @@ class GalleryVLMOverlay {
      * @param {Element}    wrapper  The gallery wrapper element (scopes all DOM queries).
      * @param {VLMManager} manager  The page-level singleton VLM manager.
      */
-    constructor(wrapper, manager) {
+    constructor(wrapper, manager, documentContext = null) {
         this.wrapper           = wrapper;
         this.manager           = manager;
+        this._documentContext  = documentContext;
         this._id               = `vlm-${++_overlayCounter}`;
         this._imageSrc         = null;
         this._imageName        = null;
@@ -483,8 +509,8 @@ class GalleryVLMOverlay {
         this._iframeObservers  = [];    // per-gallery observers (reset on each switch)
         this._pendingThumbSrc  = null;
         this._pendingThumbName = null;
-        this._pageContext       = null;  // about-page bio injected into first local-model message
-        this._exifBypass       = _storageGet('vlm-exif-bypass') !== 'off'; // default on
+        this._aboutPhotoContext = false;
+        this._exifBypass       = _storageGet('vlm-exif-bypass') === 'on';
         this._directLinks      = _storageGet('vlm-direct-links') === 'on'; // default off (interactive map)
         this._iframeMode       = window.VLM_PANEL_MODE === true;  // running inside vlm/panel.html
         this._galleryOpen      = false;  // tracks gallery state in iframe mode
@@ -508,7 +534,7 @@ class GalleryVLMOverlay {
         this._ttsHLMark        = null;
 
         // Layout and lifecycle
-        this._dockWidth     = DEFAULT_DOCK_WIDTH;        // tracked, so docking never has to measure the panel
+        this._dockWidth     = null;        // set only when the visitor resizes the dock
         this._lifecycle     = new AbortController();     // listeners that live as long as the overlay
         this._openScope     = null;                      // listeners that only matter while the panel is open
         this._pinnedToEnd   = true;                      // chat follows new text unless the visitor scrolled up
@@ -538,12 +564,13 @@ class GalleryVLMOverlay {
     // ── Helpers ────────────────────────────────────────────────────────────
 
     /**
-     * Returns the system prompt to use for API/Ollama mode.
-     * Falls back to the built-in default when no custom prompt is configured.
+     * Returns the photo instructions for the current Inspector mode.
      */
     _baseSystemPrompt() {
         if (this._liveMode) return _GALLERY_LIVE_PROMPT;
-        return this._customSystemPrompt?.trim() || _GALLERY_SYSTEM_PROMPT;
+        const custom = this._customSystemPrompt?.trim();
+        if (custom) return `${custom}\n\n${_PHOTO_SCOPE_INSTRUCTION}`;
+        return this._aboutPhotoContext ? _ABOUT_SYSTEM_PROMPT : _GALLERY_SYSTEM_PROMPT;
     }
 
     /**
@@ -876,12 +903,13 @@ class GalleryVLMOverlay {
         // the map are created the first time they are needed.
         this._panel = document.createElement('div');
         this._panel.className = 'vlm-panel';
+        this._panel.classList.toggle('vlm-document', Boolean(this._documentContext));
         this._panel.id = `${id}-panel`;
         this._panel.dataset.vlmMode = 'chat';
         this._panel.tabIndex = -1;
         this._panel.setAttribute('role', 'dialog');
         this._panel.setAttribute('aria-label', 'TheDoInspector');
-        const suggestions = SUGGESTED_PROMPTS.map(prompt =>
+        const suggestions = (this._documentContext ? DOCUMENT_SUGGESTED_PROMPTS : SUGGESTED_PROMPTS).map(prompt =>
             `<button type="button" class="vlm-btn vlm-suggestion" data-prompt="${this._escapeHtml(prompt)}" disabled>${this._escapeHtml(titleCase(prompt))}</button>`,
         ).join('');
         this._panel.innerHTML = `
@@ -903,7 +931,7 @@ class GalleryVLMOverlay {
         <button class="vlm-btn vlm-mode-tab vlm-active" id="${id}-mode-chat" type="button" role="tab" aria-selected="true">Chat</button>
         <button class="vlm-btn vlm-mode-tab" id="${id}-mode-search" type="button" role="tab" aria-selected="false" tabindex="-1">Search</button>
     </div>
-    <button class="vlm-btn vlm-model-select vlm-chat-only" id="${id}-model-select" type="button" title="Open Model Settings">Model</button>
+    <button class="vlm-btn vlm-model-select vlm-chat-only" id="${id}-model-select" type="button" title="Open Model Settings"><span class="vlm-model-name">Model</span><span class="vlm-model-device" hidden></span></button>
     <span class="vlm-toolbar-spacer"></span>
     <button class="vlm-btn vlm-new-btn vlm-chat-only" id="${id}-new" type="button" title="Clear Chat And Stop The Current Response">Clear Chat</button>
 </div>
@@ -916,7 +944,7 @@ class GalleryVLMOverlay {
         <button class="vlm-btn vlm-btn-icon vlm-crop-clear" id="${id}-crop-clear" type="button" title="Remove Crop" aria-label="Remove Crop">${ICONS.close}</button>
     </span>
     <button class="vlm-btn vlm-exif-toggle" id="${id}-exif-toggle" type="button" hidden title="Show EXIF Details" aria-expanded="false" aria-controls="${id}-exif-drawer">EXIF</button>
-    <button class="vlm-btn vlm-crop-btn" id="${id}-crop-btn" type="button" hidden title="Crop A Region To Ask About">${ICONS.crop}<span>Crop</span></button>
+    <button class="vlm-btn vlm-btn-icon vlm-crop-btn" id="${id}-crop-btn" type="button" hidden title="Crop A Region To Ask About" aria-label="Crop A Region To Ask About">${ICONS.crop}</button>
 </div>
 <div class="vlm-exif-drawer" id="${id}-exif-drawer"></div>
 <img class="vlm-fullscreen-photo" id="${id}-fullscreen-photo" alt="" decoding="async">
@@ -941,6 +969,11 @@ class GalleryVLMOverlay {
     </div>
 </div>`;
         document.body.appendChild(this._panel);
+        if (this._documentContext) {
+            const input = this._q('-input');
+            input.placeholder = 'Ask about the license or type /help';
+            input.setAttribute('aria-label', 'Ask About The License Or Enter A Command');
+        }
         this._renderEmptyState();
 
         for (const eventName of ['contextmenu', 'dragstart']) {
@@ -1020,7 +1053,7 @@ class GalleryVLMOverlay {
         this._suggestionBtns = [...this._panel.querySelectorAll('.vlm-suggestion')];
         for (const button of this._suggestionBtns) {
             button.addEventListener('click', () => {
-                if (!this._imageSrc || !this._gate.canChat || this._streaming) return;
+                if ((!this._imageSrc && !this._documentContext) || !this._gate.canChat || this._streaming) return;
                 // The label is Title Case; the prompt that is sent keeps its original wording.
                 input.value = button.dataset.prompt;
                 input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1041,6 +1074,10 @@ class GalleryVLMOverlay {
                 event.stopPropagation();
                 this._toggleOptions(false);
                 this._q('-options-btn').focus();
+            } else if (this._documentContext) {
+                event.preventDefault();
+                event.stopPropagation();
+                this._closePanel();
             }
         }, true);
         // Keys used inside the panel (arrows, space, letters) never drive the gallery behind it.
@@ -1120,7 +1157,10 @@ class GalleryVLMOverlay {
         const empty = document.createElement('div');
         empty.className = 'vlm-empty';
         const title = document.createElement('strong');
-        if (this._imageSrc) {
+        if (this._documentContext) {
+            title.textContent = this._documentContext.title;
+            empty.append(title, 'Ask about the photography or source code license.');
+        } else if (this._imageSrc) {
             title.textContent = this._imageName || 'This photo';
             empty.append(title, 'Ask anything about this photo, or start with a suggestion below.');
         } else {
@@ -1147,16 +1187,17 @@ class GalleryVLMOverlay {
 </div>
 <button class="vlm-btn vlm-exif-bypass-btn" id="${id}-bypass" type="button">EXIF Auto</button>
 <button class="vlm-btn vlm-direct-links-btn" id="${id}-dlbtn" type="button">Direct Links</button>
-<button class="vlm-btn" id="${id}-copy-chat" type="button" title="Copy The Whole Conversation">Copy Chat</button>
+<button class="vlm-btn vlm-btn-icon" id="${id}-copy-chat" type="button" title="Copy Chat" aria-label="Copy Chat">${ICONS.copy}</button>
 <button class="vlm-btn" id="${id}-export-log" type="button" title="Save The Conversation As A Text File">Export Log</button>
 <p class="vlm-options-note">EXIF Auto answers camera and location questions straight from the photo's metadata. Direct Links shows map links in place of the interactive map.</p>`;
         for (const [id, key] of [['-chat-max-tokens', 'maxNewTokens'], ['-chat-temperature', 'temperature']]) {
             const input = this._q(id);
             input.addEventListener('change', () => {
                 if (!input.reportValidity()) {
-                    input.value = this._generationOverrides[key] ?? '';
+                    this._syncGenerationInputs();
                 } else if (input.value === '') {
                     delete this._generationOverrides[key];
+                    this._syncGenerationInputs();
                 } else {
                     this._generationOverrides[key] = input.value;
                 }
@@ -1193,16 +1234,27 @@ class GalleryVLMOverlay {
         this._q('-export-log').disabled = empty;
     }
 
+    _syncGenerationInputs() {
+        const settings = window.VLM_SETTINGS ?? {};
+        const backend = settings.type ?? 'local';
+        const defaults = backend === 'local' ? { maxNewTokens: '1024', temperature: '0' }
+            : backend === 'api' ? { maxNewTokens: '2048' } : {};
+        for (const [id, key] of [['-chat-max-tokens', 'maxNewTokens'], ['-chat-temperature', 'temperature']]) {
+            const input = this._q(id);
+            if (!input) continue;
+            const configured = settings[key] === '' ? undefined : settings[key];
+            const inherited = configured ?? defaults[key] ?? '';
+            input.value = this._generationOverrides[key] ?? inherited;
+            input.placeholder = inherited === '' ? 'Server default' : '';
+        }
+    }
+
     _toggleOptions(force) {
         const tray = this._q('-options');
         const open = force ?? tray.hidden;
         if (open) {
             this._ensureOptions();
-            for (const [id, key] of [['-chat-max-tokens', 'maxNewTokens'], ['-chat-temperature', 'temperature']]) {
-                const input = this._q(id);
-                input.placeholder = window.VLM_SETTINGS?.[key] || 'Default';
-                input.value = this._generationOverrides[key] ?? '';
-            }
+            this._syncGenerationInputs();
         }
         tray.hidden = !open;
         const button = this._q('-options-btn');
@@ -1731,6 +1783,11 @@ class GalleryVLMOverlay {
         return false;
     }
 
+    _getDockWidth() {
+        const viewport = window.innerWidth;
+        return Math.min(this._dockWidth ?? defaultDockWidth(viewport), viewport);
+    }
+
     /**
      * Make room for the docked panel (desktop only).
      * Strategy: write a `--vlm-pane-width` CSS variable on the document root.
@@ -1740,7 +1797,7 @@ class GalleryVLMOverlay {
      * galleries shrink with their wrapper. About / direct-gallery pages also
      * fall back to body.paddingRight for normal-flow content.
      *
-     * The width comes from `_dockWidth`, never from measuring the panel, so
+     * The width comes from the viewport and the saved drag width, so
      * opening and closing causes no forced reflow.
      */
     _setPush(open) {
@@ -1750,7 +1807,7 @@ class GalleryVLMOverlay {
         document.documentElement.classList.toggle('vlm-panel-open', !!open);
         this._btn.style.right = '';
         const sheet = this._isSheet() || this._panel.classList.contains('vlm-fullscreen');
-        const width = open && !sheet ? Math.min(this._dockWidth, window.innerWidth) : 0;
+        const width = open && !sheet ? this._getDockWidth() : 0;
         if (this._pushedWidth === width && this._pushedFrame === !!this._iframeEl) return;
         this._pushedWidth = width;
         this._pushedFrame = !!this._iframeEl;
@@ -1808,7 +1865,7 @@ class GalleryVLMOverlay {
             this._closePanel(); window.openAISettings(); return;
         }
         try {
-            if (window.parent !== window && typeof window.parent.openAISettings === 'function') {
+            if (!this._documentContext && window.parent !== window && typeof window.parent.openAISettings === 'function') {
                 this._closePanel(); window.parent.openAISettings(); return;
             }
         } catch (_) { /* Standalone navigation also works for cross-origin embeds. */ }
@@ -1980,7 +2037,7 @@ class GalleryVLMOverlay {
             e.preventDefault();
             if (e.isTrusted) handle.setPointerCapture(e.pointerId);
             startX = e.clientX;
-            startW = width = this._iframeMode ? window.innerWidth : Math.min(this._dockWidth, window.innerWidth);
+            startW = width = this._iframeMode ? window.innerWidth : this._getDockWidth();
             dragging = true;
             this._panel.classList.add('vlm-resizing');
             // Keep the resize cursor even when the pointer outruns the handle.
@@ -2035,8 +2092,7 @@ class GalleryVLMOverlay {
         const sendBtn = this._q('-send');
         const stopBtn = this._q('-stop');
         if (!input || !sendBtn) return;
-        // Suggestions and Send need a photo, an idle chat and a model that can answer.
-        const blocked = !this._imageSrc || !this._gate.canChat || this._streaming;
+        const blocked = (!this._imageSrc && !this._documentContext) || !this._gate.canChat || this._streaming;
         for (const button of this._suggestionBtns) button.disabled = blocked;
         const text = input.value.trim();
         const command = this._modelCommand(text);
@@ -2048,13 +2104,19 @@ class GalleryVLMOverlay {
             this._toggleSTT();
     }
 
-    _flashLabel(button, text) {
+    _flashCopyStatus(button, copied) {
         if (!button) return;
-        const original = button.dataset.label ?? button.textContent;
-        button.dataset.label = original;
-        button.textContent = text;
+        const label = button.dataset.label ?? button.title;
+        button.dataset.label = label;
+        button.title = copied ? 'Copied!' : 'Copy Failed';
+        button.setAttribute('aria-label', button.title);
+        button.innerHTML = copied ? ICONS.check : ICONS.close;
         clearTimeout(button._vlmFlash);
-        button._vlmFlash = setTimeout(() => { button.textContent = original; }, 1500);
+        button._vlmFlash = setTimeout(() => {
+            button.title = label;
+            button.setAttribute('aria-label', label);
+            button.innerHTML = ICONS.copy;
+        }, 1500);
     }
 
     _copyChat() {
@@ -2064,8 +2126,8 @@ class GalleryVLMOverlay {
             return `${label}:\n${turn.content}`;
         });
         navigator.clipboard?.writeText(lines.join('\n\n'))
-            .then(() => this._flashLabel(this._q('-copy-chat'), 'Copied!'))
-            .catch(() => this._flashLabel(this._q('-copy-chat'), 'Copy Failed'));
+            .then(() => this._flashCopyStatus(this._q('-copy-chat'), true))
+            .catch(() => this._flashCopyStatus(this._q('-copy-chat'), false));
     }
 
     _exportLog() {
@@ -2186,7 +2248,7 @@ class GalleryVLMOverlay {
         this._detachIframeObservers();
         let doc;
         try { doc = this._iframeEl?.contentDocument; } catch (_) { return; } // cross-origin guard
-        if (!doc || doc.location.href === 'about:blank') {
+        if (!doc || doc.location.href === 'about:blank' || doc.getElementById('ask-license')) {
             this._clearImage();
             return;
         }
@@ -2254,7 +2316,7 @@ class GalleryVLMOverlay {
         }
 
         // ── Gallery page: restore gallery context ─────────────────────────────
-        this._pageContext = null;
+        this._aboutPhotoContext = false;
         this.manager.setSystemPrompt(this._buildSystemPrompt());
 
         const viewer  = doc.querySelector('#imageViewer');
@@ -2329,24 +2391,12 @@ class GalleryVLMOverlay {
     }
 
     /**
-     * About page: extract images from the profile photo, info-grid cards,
-     * and the lightbox.  Sets photographer biography as context for both
-     * local-model prompts (_pageContext) and API / Ollama system prompt.
+     * About page: inspect photos with relevant photographer context.
      */
     _attachAboutObservers(doc) {
         const base = this._iframeEl?.src || location.href;
 
-        // Set photographer context injected into the first local-model message
-        this._pageContext =
-            'About the photographer: Timothy Do (TheDoShoots) — astrophotographer and ' +
-            'landscape photographer. UCLA ECE Master\'s graduate, works in Computer Vision ' +
-            'and Image Processing. Eagle Scout with photography merit badge. Primary camera: ' +
-            'Sony Alpha A7 IV (Sony FE 28-70mm F/3.5-5.6, Sony FE 50mm F/1.8, Tamron 70-300mm F/4.5-6.3, Samyang 12mm F/2.0); ' +
-            'secondary: Canon EOS Rebel T5 (Canon EF 70-300mm F/4-5.6, Canon EF 18-55mm F/3.5-5.6). Known for Milky Way, Orion Nebula, and ' +
-            'National Parks photography.';
-
-        // Override system prompt for API / Ollama modes
-        this.manager.setSystemPrompt(_ABOUT_SYSTEM_PROMPT);
+        this._aboutPhotoContext = true;
 
         // Default context: profile headshot
         const profileImg = doc.querySelector('.profile-img');
@@ -2579,7 +2629,17 @@ class GalleryVLMOverlay {
 
         const div = document.createElement('div');
         div.className = `vlm-msg vlm-msg-${role}${streaming ? ' vlm-streaming' : ''}`;
-        if (text) div.textContent = text;
+        if (role === 'assistant') {
+            const label = Object.assign(document.createElement('div'), {
+                className: 'vlm-response-label', textContent: 'Assistant',
+            });
+            div.appendChild(label);
+            if (text) div.appendChild(Object.assign(document.createElement('div'), {
+                className: 'vlm-msg-text', textContent: text,
+            }));
+        } else if (text) {
+            div.textContent = text;
+        }
         msgs.appendChild(div);
         this._panel.classList.add('vlm-has-chat');
 
@@ -2830,10 +2890,10 @@ class GalleryVLMOverlay {
         }
 
         if (command === 'unload') {
-            const temporary = this.manager.stats.memoryOnly;
+            const { memoryOnly, localFolder } = this.manager.stats;
             if (this.manager.release()) {
                 this._setStatus('idle', 'Model unloaded');
-                return temporary ? 'Memory-only model released.' : 'Model unloaded. Its files are still stored in this browser.';
+                return memoryOnly ? 'Memory-only model released.' : localFolder ? 'Model unloaded. Its files are still in the local folder.' : 'Model unloaded. Its files are still stored in this browser.';
             }
             if (this.manager.isLoading || (this.manager.isReady && !this.manager.isSuspended)) {
                 return 'The model is busy. Try /unload again when it finishes.';
@@ -2877,7 +2937,7 @@ class GalleryVLMOverlay {
             }
             return;
         }
-        if (!this._imageSrc || !this._gate.canChat) return;
+        if ((!this._imageSrc && !this._documentContext) || !this._gate.canChat) return;
 
         input.value             = '';
         if (!this._nativeAutosize) input.style.height = 'auto';
@@ -2899,7 +2959,7 @@ class GalleryVLMOverlay {
         // using the EXIF data already injected into the prompt context.
         await this._imageExifPromise;
         if (this._generation !== gen) return;
-        if (this._exifBypass && this._isMetadataQuestion(prompt)) {
+        if (!this._documentContext && this._exifBypass && this._isMetadataQuestion(prompt)) {
             this._answerFromExif(prompt);
             this._streaming = false;
             _setVlmRunning(false);
@@ -2938,7 +2998,9 @@ class GalleryVLMOverlay {
         let frame = 0;
         let textDirty = false, thinkDirty = false, liveStats = null;
         const writeStats = ({ tps, tokenCount, avgTps, done }) => {
-            statTtft.textContent = ttftMs != null ? `TTFT ${(ttftMs / 1000).toFixed(1)}s` : '';
+            const ttft = ttftMs == null ? '' : ttftMs > 1000
+                ? `${(ttftMs / 1000).toFixed(2)} s` : `${Math.round(ttftMs)} ms`;
+            statTtft.textContent = ttft ? `TTFT ${ttft}` : '';
             statTok.textContent  = tokenCount ? `${tokenCount} tok` : '';
             const rate = done ? avgTps : tps;
             statTps.textContent  = rate ? `${done ? 'avg ' : ''}${rate} tok/s` : (ttftMs == null ? 'Generating…' : '');
@@ -2978,7 +3040,7 @@ class GalleryVLMOverlay {
             _loadKaTeX().then(() => {
                 if (this._generation !== gen || !textEl.isConnected) return;
                 if (this._streaming) { if (stream) stream.lastTail = null; textDirty = true; requestFlush(); }
-                else if (stream) stream.finish(fullText, { full: true });
+                else if (stream) stream.finish(fullText);
             });
         };
 
@@ -2986,9 +3048,13 @@ class GalleryVLMOverlay {
         // the user types a question; guarantees metadata is available on first send)
         await this._imageExifPromise;
 
-        const targetSrc = this._croppedImageSrc || this._imageSrc;
+        const documentContext = this._documentContext;
+        // Browser vision models require an image input. Use the portfolio watermark for those models.
+        const targetSrc = documentContext
+            ? (this.manager._mode === 'api' ? null : documentContext.localImageSrc)
+            : this._croppedImageSrc || this._imageSrc;
         const imageSrc  = targetSrc ? await this._downsample(targetSrc) : null;
-        if (this._generation !== gen || !imageSrc) return;
+        if (this._generation !== gen || (!documentContext && !imageSrc)) return;
 
         // Build a metadata preamble injected at the start of every user prompt.
         // — Local mode: include full EXIF here (only injection point available).
@@ -2999,14 +3065,12 @@ class GalleryVLMOverlay {
         if (this.manager._mode !== 'api' && this._imageExif) metaLines.push(this._imageExif);
         const metaBlock = `[Photo metadata]\n${metaLines.join('\n')}\n\n`;
 
-        // Inject about-page photographer bio only on the first turn (local models
-        // don't have a system prompt; API mode uses setSystemPrompt instead)
-        const pageCtx = (!this._history.length && this._pageContext)
-            ? `[About the photographer: ${this._pageContext}]\n\n`
-            : '';
-        // Local models receive instructions in the query rather than a system message.
-        const lengthInstruction = this.manager._mode === 'api' ? '' : _RESPONSE_LENGTH_INSTRUCTION + '\n\n';
-        const queryPrompt = lengthInstruction + metaBlock + pageCtx + prompt;
+        const localModel = this.manager._mode !== 'api';
+        const photoQuestion = 'Visitor question. If it does not relate to the photo, invite them to ask about the photo instead.';
+        const queryPrompt = localModel ? `${metaBlock}${photoQuestion}\n${prompt}` : metaBlock + prompt;
+        const systemPrompt = documentContext
+            ? `${_DOCUMENT_SYSTEM_PROMPT}\n\n[Portfolio License]\n${documentContext.text}`
+            : localModel ? this._baseSystemPrompt() : this._buildSystemPrompt();
 
         const finishStream = () => {
             if (frame) { cancelAnimationFrame(frame); frame = 0; }
@@ -3018,10 +3082,11 @@ class GalleryVLMOverlay {
 
         this.manager.query(
             imageSrc,
-            queryPrompt,
+            documentContext ? prompt : queryPrompt,
             this._history.slice(),
             {
                 signal: this._abortController.signal,
+                systemPrompt,
                 maxNewTokens: this._generationOverrides.maxNewTokens ?? window.VLM_SETTINGS?.maxNewTokens,
                 temperature: this._generationOverrides.temperature ?? window.VLM_SETTINGS?.temperature,
                 onThinking: (chunk) => {
@@ -3056,8 +3121,7 @@ class GalleryVLMOverlay {
 
                     // One exact pass over the finished text.
                     stream ??= new StreamingMarkdown(textEl);
-                    // Math typeset only after KaTeX arrived needs one full pass; everything else is final already.
-                    stream.finish(finalText, { full: mathRequested && _katexReady });
+                    stream.finish(finalText);
                     if (!mathRequested && mayContainMath(finalText)) requestMath();
 
                     // Collapse the thinking block and update its label once done.
@@ -3080,13 +3144,14 @@ class GalleryVLMOverlay {
                     // Per-message copy button
                     const copyBtn = document.createElement('button');
                     copyBtn.type        = 'button';
-                    copyBtn.className   = 'vlm-btn vlm-msg-copy';
-                    copyBtn.textContent = 'Copy Response';
-                    copyBtn.title       = 'Copy This Response To The Clipboard';
+                    copyBtn.className = 'vlm-btn vlm-btn-icon';
+                    copyBtn.innerHTML = ICONS.copy;
+                    copyBtn.title = 'Copy Response';
+                    copyBtn.setAttribute('aria-label', 'Copy Response');
                     copyBtn.addEventListener('click', () => {
                         navigator.clipboard?.writeText(finalText)
-                            .then(() => this._flashLabel(copyBtn, 'Copied!'))
-                            .catch(() => this._flashLabel(copyBtn, 'Copy Failed'));
+                            .then(() => this._flashCopyStatus(copyBtn, true))
+                            .catch(() => this._flashCopyStatus(copyBtn, false));
                     });
                     metaEl.appendChild(copyBtn);
 
@@ -3116,9 +3181,10 @@ class GalleryVLMOverlay {
                     statsEl.remove();
                     const retryBtn = document.createElement('button');
                     retryBtn.type        = 'button';
-                    retryBtn.className   = 'vlm-btn vlm-msg-copy';
-                    retryBtn.textContent = 'Retry';
-                    retryBtn.title       = 'Ask The Same Question Again';
+                    retryBtn.className = 'vlm-btn vlm-btn-icon';
+                    retryBtn.innerHTML = ICONS.retry;
+                    retryBtn.title = 'Retry';
+                    retryBtn.setAttribute('aria-label', 'Retry');
                     retryBtn.addEventListener('click', () => {
                         if (this._streaming || this._generation !== gen) return;
                         assistantEl.remove();
@@ -3155,18 +3221,30 @@ class GalleryVLMOverlay {
         const button = this._q('-model-select');
         if (!button) return;
         const settings = window.VLM_SETTINGS ?? {};
-        const name = settings.type === 'ollama' ? settings.ollamaModel
-            : settings.type === 'api' ? settings.apiModel : this._modelInfo().name;
-        button.textContent = name || 'Model';
+        const stats = this.manager.stats;
+        const name = stats.loaded && stats.modelId
+            ? (stats.backend === 'local' ? this._modelInfo(stats.modelId).name : stats.modelId)
+            : settings.type === 'ollama' ? settings.ollamaModel
+                : settings.type === 'api' ? settings.apiModel : this._modelInfo().name;
+        const device = stats.loaded && stats.backend === 'local'
+            ? ({ wasm: 'CPU', webgpu: 'GPU' }[stats.device] ?? '') : '';
+        const modelName = name || 'Model';
+        button.querySelector('.vlm-model-name').textContent = modelName;
+        const indicator = button.querySelector('.vlm-model-device');
+        indicator.textContent = device;
+        indicator.hidden = !device;
+        const description = device ? `${modelName} · ${device}` : modelName;
+        button.title = `${description} · Open Model Settings`;
+        button.setAttribute('aria-label', button.title);
     }
 
     /** Model name and size for the notices, from whatever list the page exposes. */
-    _modelInfo() {
+    _modelInfo(modelId = this._gate.modelId) {
         let pageList = null;
         try { pageList = typeof VLM_LOCAL_MODELS !== 'undefined' ? VLM_LOCAL_MODELS : null; } catch (_) {}   // eslint-disable-line no-undef
         let catalog = null;
         try { catalog = window.VLM_MODELS?.catalog ?? null; } catch (_) {}
-        return describeModel(this._gate.modelId, [catalog, window.VLM_SETTINGS?.models, window.VLM_LOCAL_MODELS, pageList]);
+        return describeModel(modelId, [catalog, window.VLM_SETTINGS?.models, window.VLM_LOCAL_MODELS, pageList]);
     }
 
     /** Show the notice that matches the gate (download needed / downloading / starting / error). */
@@ -3192,32 +3270,55 @@ class GalleryVLMOverlay {
                 const title = Object.assign(document.createElement('p'), { className: 'vlm-notice-title' });
                 const body  = Object.assign(document.createElement('p'), { className: 'vlm-notice-body' });
                 const actions = Object.assign(document.createElement('div'), { className: 'vlm-notice-actions' });
-                const settingsBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'vlm-btn', textContent: 'Open AI Settings' });
+                const settingsBtn = Object.assign(document.createElement('button'), { type: 'button', className: 'vlm-btn vlm-btn-icon', title: 'Open AI Settings', innerHTML: ICONS.gear });
+                settingsBtn.setAttribute('aria-label', settingsBtn.title);
                 settingsBtn.addEventListener('click', () => this._openSettings());
                 notice.append(title, body);
 
                 if (view === 'not-downloaded') {
-                    title.textContent = 'Choose how to load this model';
-                    body.textContent = `In AI Settings, download ${model.name}${model.size ? ` (${model.size})` : ''} to the browser cache or load it into memory for this page.`;
-                    settingsBtn.classList.add('vlm-btn-primary');
-                    actions.appendChild(settingsBtn);
+                    notice.classList.add('vlm-notice-compact');
+                    title.textContent = 'Load a Model First';
+                    notice.replaceChildren(title, settingsBtn);
                 } else if (view === 'downloaded') {
-                    title.textContent = `${model.name} is downloaded`;
-                    body.textContent = 'Open AI Settings and choose Load Model to ask about a photo.';
-                    settingsBtn.classList.add('vlm-btn-primary');
-                    actions.appendChild(settingsBtn);
+                    title.textContent = 'Model is Downloaded';
+                    body.textContent = `Load ${model.name} to ask about a photo, or choose another model in AI Settings.`;
+                    const loadBtn = Object.assign(document.createElement('button'), {
+                        type: 'button', className: 'vlm-btn vlm-btn-icon vlm-btn-primary', title: 'Load Model', innerHTML: ICONS.play,
+                    });
+                    loadBtn.setAttribute('aria-label', loadBtn.title);
+                    loadBtn.addEventListener('click', async () => {
+                        loadBtn.disabled = true;
+                        try {
+                            await this.manager.load(model.id);
+                        } catch (error) {
+                            this._setStatus('error', error.message || 'Could not start');
+                        } finally {
+                            loadBtn.disabled = false;
+                            await this._gate.refresh();
+                        }
+                    });
+                    actions.append(loadBtn, settingsBtn);
                 } else if (view === 'downloading' || view === 'loading') {
                     title.textContent = view === 'downloading' ? `Downloading ${model.name}` : `Starting ${model.name}`;
                     body.textContent = view === 'downloading'
                         ? 'Once the download finishes, choose Load Model to start the inspector.'
                         : 'The model is loading into memory. The first answer can take a little longer.';
                     const meter = Object.assign(document.createElement('div'), { className: 'vlm-meter' });
-                    meter.innerHTML = '<div class="vlm-meter-track"><div class="vlm-meter-fill"></div></div><div class="vlm-meter-text"><span class="vlm-meter-amount"></span><span class="vlm-meter-pct"></span></div>';
+                    meter.innerHTML = '<progress class="vlm-progress"></progress><div class="vlm-meter-text"><span class="vlm-meter-amount"></span><span class="vlm-meter-pct"></span></div>';
                     const track = meter.firstElementChild;
-                    track.setAttribute('role', 'progressbar');
                     track.setAttribute('aria-label', view === 'downloading' ? 'Model Download Progress' : 'Model Loading');
                     notice.appendChild(meter);
+                    const cancelLabel = view === 'downloading' ? 'Cancel Download' : 'Cancel Load';
+                    const cancelBtn = Object.assign(document.createElement('button'), {
+                        type: 'button', className: 'vlm-btn vlm-btn-icon', title: cancelLabel, innerHTML: ICONS.stop,
+                    });
+                    cancelBtn.setAttribute('aria-label', cancelLabel);
+                    cancelBtn.addEventListener('click', () => {
+                        if (view === 'downloading') window.VLM_MODELS?.cancel?.(model.id);
+                        else this.manager.cancelLoad(model.id);
+                    });
                     if (view === 'downloading') actions.appendChild(settingsBtn);
+                    actions.appendChild(cancelBtn);
                 } else if (view === 'error') {
                     title.textContent = 'The model could not start';
                     actions.appendChild(settingsBtn);
@@ -3230,25 +3331,32 @@ class GalleryVLMOverlay {
         // Values that change often (progress, detail text) only touch their own nodes.
         if (view === 'downloading') {
             const { pct, text } = describeProgress(gate.progress);
-            const track = box.querySelector('.vlm-meter-track');
-            track.classList.toggle('vlm-meter-indeterminate', pct == null);
-            box.querySelector('.vlm-meter-fill').style.width = pct == null ? '' : `${pct}%`;
-            if (pct == null) track.removeAttribute('aria-valuenow');
-            else track.setAttribute('aria-valuenow', String(pct));
+            const track = box.querySelector('.vlm-progress');
+            if (pct == null) track.removeAttribute('value');
+            else track.value = pct / 100;
             box.querySelector('.vlm-meter-amount').textContent = text;
             box.querySelector('.vlm-meter-pct').textContent = pct == null ? '' : `${pct}%`;
             this._setStatus('loading', pct == null ? 'Downloading…' : `Downloading ${pct}%`);
         } else if (view === 'loading') {
-            box.querySelector('.vlm-meter-track').classList.add('vlm-meter-indeterminate');
-            box.querySelector('.vlm-meter-amount').textContent = this._loadDetail ?? '';
-            this._setStatus('loading', this._loadDetail ?? 'Loading model…');
+            const stats = this.manager.stats;
+            const downloading = stats.downloadPercent != null;
+            const transfer = downloading ? describeProgress({
+                loaded: stats.downloadLoaded, total: stats.downloadTotal, bytesPerSecond: stats.downloadBytesPerSecond,
+            }) : null;
+            const percent = downloading ? transfer.pct : stats.loadProgress?.percent;
+            const track = box.querySelector('.vlm-progress');
+            if (percent == null) track.removeAttribute('value');
+            else track.value = percent / 100;
+            box.querySelector('.vlm-meter-amount').textContent = downloading ? transfer.text : (this._loadDetail ?? '');
+            box.querySelector('.vlm-meter-pct').textContent = downloading && percent != null ? `${percent}%` : '';
+            this._setStatus('loading', downloading ? 'Downloading to memory…' : (this._loadDetail ?? 'Loading model…'));
         } else if (view === 'error') {
             box.querySelector('.vlm-notice-body').textContent = gate.message || 'Something went wrong while loading the model.';
             this._setStatus('error', 'Could not start');
         } else if (view === 'not-downloaded') {
-            this._setStatus('idle', 'Model not downloaded');
+            this._setStatus('idle', 'Model Not Downloaded');
         } else if (view === 'downloaded') {
-            this._setStatus('idle', 'Ready to load');
+            this._setStatus('idle', 'Model is Downloaded');
         } else if (view === 'checking') {
             this._setStatus('idle', 'Checking model…');
         }
@@ -3278,10 +3386,14 @@ class GalleryVLMOverlay {
 
         // The runtime reports 'proc' (processor) and then 'compile' (session start) while a
         // stored model loads. Downloads are reported through 'vlm-model-state' instead.
+        this.manager.on('stats', stats => {
+            if (stats.downloadPercent != null && this._gate.view === 'loading') this._renderGate();
+        });
+
         this.manager.on('progress', ({ stage } = {}) => {
             if (this._destroyed) return;
             if (this._gate.state === 'downloading' || this._gate.state === 'not-downloaded') return;
-            this._loadDetail = stage === 'proc' ? 'Loading processor…'
+            this._loadDetail = stage === 'runtime' ? 'Starting the model runtime…' : stage === 'proc' ? 'Loading processor…'
                 : stage === 'compile' ? 'Starting the runtime…' : 'Reading model files…';
             if (this._gate.view === 'loading') this._renderGate();
             else this._setStatus('loading', this._loadDetail);
@@ -3290,25 +3402,36 @@ class GalleryVLMOverlay {
         this.manager.on('ready', ({ device } = {}) => {
             if (this._destroyed) return;
             this._backend = (device ?? 'wasm').toUpperCase();
+            this._syncModelLabel();
             this._loadDetail = null;
-            this._setStatus('ready', `Ready · ${this._backend}`);
+            this._setStatus('ready', 'Ready');
             if (device === 'api') this._renderGate();
             else this._gate.markReady();
             this._refreshSendBtn();
         });
 
-        this.manager.on('release', () => { if (!this._destroyed) this._gate.refresh(); });
+        this.manager.on('release', () => {
+            if (this._destroyed) return;
+            this._syncModelLabel();
+            this._gate.refresh();
+        });
 
         this.manager.on('restart', () => {
             if (this._destroyed) return;
+            this._syncModelLabel();
             // Worker was restarted (model changed) — reset the status and the conversation
             this._loadDetail = null;
             this._newChat();
             this._gate.refresh();
         });
 
+        this.manager.on('unavailable', () => {
+            if (!this._destroyed) this._syncModelLabel();
+        });
+
         this.manager.on('error', ({ message } = {}) => {
             if (this._destroyed) return;
+            this._syncModelLabel();
             this._setStatus('error', 'Load failed');
             if (this._gate.applies) { this._gate.refresh(); return; }   // the notice card reports it
             // Without the model-state contract, put the error in the chat so it is impossible to miss.
@@ -3336,9 +3459,10 @@ class GalleryVLMOverlay {
             // Update stored system prompt before any mode-switch (mode code reads _baseSystemPrompt())
             if (systemPrompt !== undefined) this._customSystemPrompt = systemPrompt ?? '';
             this._syncModelLabel();
-            const galleryOpen = this._iframeMode
+            this._syncGenerationInputs();
+            const galleryOpen = this._documentContext || (this._iframeMode
                 ? this._galleryOpen
-                : !!(this._iframeDoc && this._iframeDoc.location?.href !== 'about:blank');
+                : !!(this._iframeDoc && this._iframeDoc.location?.href !== 'about:blank'));
 
             if (!enabled) {
                 if (!this._iframeMode) this._btn.style.display = 'none';
@@ -3413,14 +3537,14 @@ class GalleryVLMOverlay {
  *   No iframe found — observers attach directly to the current document.
  */
 const pageOverlayKey = Symbol.for('thedoshoots.galleryVLMOverlays');
-function initGalleryVLM({ autoStart = true } = {}) {
+function initGalleryVLM({ autoStart = true, documentContext = null } = {}) {
     if (window[pageOverlayKey]) return window[pageOverlayKey];
     injectCSS();
     patchThreeRenderer();
 
     const manager = VLMManager.getInstance();
 
-    const overlay = new GalleryVLMOverlay(document.body, manager);
+    const overlay = new GalleryVLMOverlay(document.body, manager, documentContext);
 
     if (overlay._iframeMode) {
         // ── Iframe-panel mode (vlm/panel.html) ──────────────────────────────
@@ -3460,6 +3584,7 @@ function initGalleryVLM({ autoStart = true } = {}) {
                 overlay._setImage(d.src, d.name || 'photo');
             } else if (d.type === 'vlm-generation-settings') {
                 Object.assign(window.VLM_SETTINGS ??= {}, d.settings);
+                overlay._syncGenerationInputs();
             } else if (d.type === 'vlm-config') {
                 if (!window.VLM_SETTINGS) window.VLM_SETTINGS = {};
                 Object.assign(window.VLM_SETTINGS, d.config);
@@ -3479,7 +3604,7 @@ function initGalleryVLM({ autoStart = true } = {}) {
             // Direct-gallery mode (local testing / single-gallery deployment):
             overlay._btn.style.display = '';
             if (autoStart) manager.selectModel(window.VLM_SETTINGS?.model);
-            overlay._attachDocObservers(document);
+            if (!documentContext) overlay._attachDocObservers(document);
         }
     }
 

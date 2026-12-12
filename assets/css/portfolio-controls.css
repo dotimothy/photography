@@ -58,6 +58,10 @@
 }
 #portfolio-return[hidden] { display: none; }
 #portfolio-return svg { flex: 0 0 20px; width: 20px; height: 20px; }
+#portfolio-return .portfolio-home-icon { display: none; }
+#portfolio-return.portfolio-return-home { width: 44px; padding: 0; }
+#portfolio-return.portfolio-return-home :is(svg, .portfolio-return-label) { display: none; }
+#portfolio-return.portfolio-return-home .portfolio-home-icon { display: block; font-size: 18px; }
 #portfolio-return:is(:hover, [data-hand-hover]) { border-color: var(--pc-line-strong); background: var(--pc-glass-hover); color: var(--pc-text); opacity: 1; }
 #portfolio-return:active { border-color: var(--pc-accent); color: var(--pc-accent); }
 #portfolio-return:focus-visible { outline: 2px solid var(--pc-accent); outline-offset: 3px; border-radius: 999px; }

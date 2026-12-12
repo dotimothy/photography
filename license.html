@@ -7,7 +7,7 @@
     <title>License Agreement - TheDoShoots</title>
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📸</text></svg>">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {
             --bg-color: #04070c;
@@ -85,21 +85,33 @@
             text-transform: uppercase;
         }
 
-        .github-link {
+        .license-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .license-action {
             display: inline-flex;
             align-items: center;
             gap: 10px;
             min-height: 44px;
             color: var(--fade-text);
+            background: transparent;
+            font: inherit;
             text-decoration: none;
             font-size: 0.9rem;
             transition: 0.3s;
             padding: 0 18px;
             border: 1px solid var(--border-color);
             border-radius: 999px;
+            cursor: pointer;
         }
 
-        .github-link:hover {
+        .license-action[hidden] { display: none; }
+
+        .license-action:hover {
             color: var(--accent-color);
             border-color: var(--accent-color);
             background: rgba(255, 255, 255, 0.05);
@@ -130,16 +142,15 @@
             border-radius: 8px;
             border: 1px solid var(--border-color);
             margin-bottom: 30px;
-            overflow-x: auto;
+            overflow-wrap: anywhere;
         }
 
-        pre {
-            white-space: pre-wrap;
-            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-            font-size: 0.9rem;
-            color: #ccc;
-            line-height: 1.5;
-        }
+        .license-block > * + * { margin-top: 1em; }
+        .license-block h3 { color: var(--accent-color); font-size: 1.05rem; }
+        .license-block h4 { font-size: 1rem; }
+        .license-block ul { padding-inline-start: 1.4em; }
+        .license-block li + li { margin-top: .35em; }
+        .license-block a { color: var(--cyan); text-underline-offset: .16em; }
 
         .info-text {
             color: var(--fade-text);
@@ -156,8 +167,7 @@
             color: var(--fade-text);
         }
 
-        /* Back: the same control as on the gallery pages (assets/css/portfolio-controls.css). Kept inline
-           because this file is also copied next to every gallery, where relative asset paths differ. */
+        /* Standalone pages use the same back arrow as the main page's frame control. */
         #portfolio-return {
             position: fixed;
             top: max(12px, env(safe-area-inset-top, 0px));
@@ -166,7 +176,6 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 8px;
             width: 44px;
             height: 44px;
             border: 1px solid rgba(255, 255, 255, .14);
@@ -174,31 +183,20 @@
             background: rgba(8, 12, 20, .72);
             -webkit-backdrop-filter: blur(12px);
             backdrop-filter: blur(12px);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 8px 24px rgba(0, 0, 0, .45);
             color: #eef4f8;
-            font: 600 14px/1 'Roboto', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
             text-decoration: none;
-            white-space: nowrap;
+            touch-action: manipulation;
         }
 
         #portfolio-return[hidden] { display: none; }
-        #portfolio-return:hover { border-color: rgba(255, 255, 255, .32); background: rgba(22, 30, 44, .82); }
-        #portfolio-return svg { flex: 0 0 20px; }
-
-        .portfolio-return-label {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
-        }
-
-        @media (min-width: 768px) {
-            #portfolio-return { width: auto; padding: 0 16px 0 12px; }
-            .portfolio-return-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
-        }
+        #portfolio-return:hover { border-color: rgba(255, 255, 255, .34); background: rgba(14, 20, 32, .82); }
+        #portfolio-return i { width: 16px; font-size: 14px; text-align: center; }
 
         /* Shown inside a gallery's own license dialog, which has a close button of its own. */
-        html.license-nested body { padding-top: 40px; }
+        @media screen {
+            html.license-nested body { padding-top: 40px; }
+        }
 
         @media (max-width: 600px) {
             .container {
@@ -218,19 +216,126 @@
             pointer-events: none;
             user-select: none;
         }
+
+        .print-document { display: none; }
+
+        @page { margin: 19mm; }
+
+        @media print {
+            html body {
+                display: block;
+                min-height: 0;
+                padding: 0 !important;
+                background: white;
+                color: black;
+                font: 12pt/1.42 "Times New Roman", Times, serif;
+            }
+
+            #portfolio-return,
+            .license-watermark,
+            .license-actions,
+            #license-inspector-status,
+            .license-print-ready .container { display: none; }
+
+            .vlm-panel,
+            .vlm-toggle-btn,
+            .vlm-settings-dialog { display: none !important; }
+
+            .container {
+                max-width: none;
+                padding: 0;
+                border: 0;
+                background: none;
+                box-shadow: none;
+                animation: none;
+            }
+
+            h2, .license-block h3, .license-block a, .info-text, .footer { color: black; }
+            h2 { break-after: avoid; }
+            .license-block { background: none; }
+
+            .license-print-ready .print-document {
+                display: block;
+                max-width: 6.5in;
+                margin: 0 auto;
+                overflow-wrap: anywhere;
+                orphans: 3;
+                widows: 3;
+            }
+
+            .print-document h1,
+            .print-document h2,
+            .print-document h3 {
+                color: inherit;
+                font-size: 12pt;
+                font-weight: 700;
+                line-height: 1.2;
+                letter-spacing: normal;
+                text-transform: none;
+                break-after: avoid;
+            }
+
+            .print-document h1 {
+                margin: 0 0 12pt;
+                font-size: 14pt;
+            }
+
+            .print-document h2 {
+                display: block;
+                margin: 14pt 0 7pt;
+            }
+
+            .print-document h2::after { content: none; }
+
+            .print-document h3 {
+                margin: 12pt 0 5pt;
+            }
+
+            .print-document p { margin: 0 0 7pt; }
+
+            .print-document .license-clause {
+                padding-inline-start: calc((var(--clause-depth) + 1) * 20pt);
+                text-indent: -20pt;
+            }
+
+            .print-document .license-clause-marker {
+                display: inline-block;
+                width: 20pt;
+                text-indent: 0;
+            }
+
+            .print-document .license-clause-intro { break-after: avoid; }
+            .print-document section:last-child { break-inside: avoid; }
+        }
     </style>
+    <script data-goatcounter="https://thedoshoots.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
 
 <body>
-    <a id="portfolio-return" href="./index.html?mode=3d" target="_top"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="portfolio-return-label">Back To Camera</span></a>
+    <a id="portfolio-return" href="./index.html?mode=3d" target="_top" aria-label="Back To Camera" title="Back To Camera"><i class="fas fa-arrow-left" aria-hidden="true"></i></a>
 
     <div class="container">
         <div class="header">
             <img src="./assets/watermark.png" alt="TheDoShoots Watermark" class="license-watermark">
             <h1>License Agreements</h1>
-            <a href="https://github.com/dotimothy/photography" target="_blank" class="github-link">
-                <i class="fab fa-github"></i> dotimothy/photography
-            </a>
+            <div class="license-actions">
+                <a href="./assets/TheDoShoots-License.pdf" download id="download-license-pdf" class="license-action">
+                    <i class="fas fa-file-pdf" aria-hidden="true"></i> Download PDF
+                </a>
+                <a href="./LICENSE" download="TheDoShoots-LICENSE.txt" id="download-license" class="license-action">
+                    <i class="fas fa-download" aria-hidden="true"></i> Download Text
+                </a>
+                <button type="button" id="print-license-button" class="license-action" hidden>
+                    <i class="fas fa-print" aria-hidden="true"></i> Print License
+                </button>
+                <button type="button" id="ask-license" class="license-action" hidden>
+                    <i class="fas fa-comment-dots" aria-hidden="true"></i> Ask About The License
+                </button>
+                <a href="https://github.com/dotimothy/photography" target="_blank" class="license-action">
+                    <i class="fab fa-github" aria-hidden="true"></i> dotimothy/photography
+                </a>
+            </div>
+            <p id="license-inspector-status" role="status"></p>
         </div>
 
         <p class="info-text">
@@ -244,19 +349,25 @@
             All image files are licensed under the Creative Commons Attribution-NonCommercial-NoDerivatives 4.0
             International Public
             License (CC BY-NC-ND 4.0).
+            <a href="./contact.html#contact-form">Contact Timothy about licensing a photograph</a>.
         </p>
         <div class="license-block">
-            <pre>Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License
-
-By exercising the Licensed Rights, You accept and agree to be bound by the terms and conditions of this Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License (CC BY-NC-ND 4.0). 
-
-Short Summary:
-- **Attribution**: You must give appropriate credit.
-- **NonCommercial**: You may not use the material for commercial purposes.
-- **NoDerivatives**: If you remix, transform, or build upon the material, you may not distribute the modified material.
-- **No additional restrictions**: You may not apply legal terms or technological measures that legally restrict others from doing anything the license permits.
-
-Full license text available at: https://creativecommons.org/licenses/by-nc-nd/4.0/</pre>
+            <h3>Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License</h3>
+            <p>By exercising the Licensed Rights, You accept and agree to be bound by the terms and conditions of this
+                Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International Public License
+                (CC BY-NC-ND 4.0).</p>
+            <h4>Short Summary</h4>
+            <ul>
+                <li><strong>Attribution</strong>: You must give appropriate credit.</li>
+                <li><strong>NonCommercial</strong>: You may not use the material for commercial purposes.</li>
+                <li><strong>NoDerivatives</strong>: If you remix, transform, or build upon the material, you may not
+                    distribute the modified material.</li>
+                <li><strong>No additional restrictions</strong>: You may not apply legal terms or technological
+                    measures that legally restrict others from doing anything the license permits.</li>
+            </ul>
+            <p>Full license text available at
+                <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/">creativecommons.org/licenses/by-nc-nd/4.0/</a>.
+            </p>
         </div>
 
         <h2><i class="fas fa-code"></i> Source Code</h2>
@@ -265,27 +376,20 @@ Full license text available at: https://creativecommons.org/licenses/by-nc-nd/4.
             under the MIT License.
         </p>
         <div class="license-block">
-            <pre>MIT License
-
-Copyright (c) 2026 Timothy Do
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.</pre>
+            <h3>MIT License</h3>
+            <p>Copyright (c) 2026 Timothy Do</p>
+            <p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+                associated documentation files (the "Software"), to deal in the Software without restriction,
+                including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+                and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+                subject to the following conditions:</p>
+            <p>The above copyright notice and this permission notice shall be included in all copies or substantial
+                portions of the Software.</p>
+            <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+                LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+                IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+                WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+                SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
         </div>
 
         <div class="footer">
@@ -293,13 +397,86 @@ SOFTWARE.</pre>
             <script>document.write(new Date().getFullYear())</script> Timothy Do. All Rights Reserved.
         </div>
     </div>
+    <article id="print-license" class="print-document"></article>
 
     <script>
-        // Back leads one step out: to the camera when this page was opened on its own, or back to the
-        // page that framed it. A gallery's license dialog closes itself, so Back is not offered there.
+        function renderPrintLicense(source, article) {
+            const content = document.createDocumentFragment();
+            let section = content;
+            let paragraph = [];
+            let marker = '';
+            let depth = 0;
+            let lastClause;
+
+            function flushParagraph() {
+                if (!paragraph.length) return;
+                const element = document.createElement('p');
+                if (marker) {
+                    if (lastClause && depth > lastClause.depth) {
+                        lastClause.element.classList.add('license-clause-intro');
+                    }
+                    element.className = 'license-clause';
+                    element.style.setProperty('--clause-depth', depth);
+                    const label = document.createElement('span');
+                    label.className = 'license-clause-marker';
+                    label.textContent = `${marker} `;
+                    element.append(label);
+                    lastClause = { element, depth };
+                } else {
+                    lastClause = undefined;
+                }
+                paragraph.join(' ').split(/\*\*([^*]+)\*\*/).forEach((part, index) => {
+                    if (index % 2 === 0) {
+                        element.append(part);
+                    } else {
+                        const strong = document.createElement('strong');
+                        strong.textContent = part;
+                        element.append(strong);
+                    }
+                });
+                section.append(element);
+                paragraph = [];
+                marker = '';
+            }
+
+            for (const line of source.trim().split(/\r?\n/)) {
+                const heading = line.match(/^(#{1,2})\s+(.+)$/);
+                const sectionHeading = /^Section \d+ – /.test(line);
+                const clause = line.match(/^([a-zA-Z]|[ivx]+|\d+)\.\s+(.+)$/);
+                if (!line.trim() || line === '---' || heading || sectionHeading || clause) flushParagraph();
+
+                if (heading || sectionHeading) {
+                    const level = heading ? heading[1].length : 3;
+                    if (level === 2) {
+                        section = document.createElement('section');
+                        content.append(section);
+                    }
+                    const element = document.createElement(`h${level}`);
+                    element.textContent = heading ? heading[2] : line;
+                    section.append(element);
+                    lastClause = undefined;
+                } else if (clause) {
+                    const [, number, text] = clause;
+                    depth = 0;
+                    // The outline uses a., 1., A., i. in that order after the introduction.
+                    if (section !== content) {
+                        if (/^\d+$/.test(number)) depth = 1;
+                        else if (/^[A-Z]$/.test(number)) depth = 2;
+                        else if (lastClause?.depth >= 2 && /^[ivx]+$/.test(number)) depth = 3;
+                    }
+                    marker = `${number}.`;
+                    paragraph.push(text);
+                } else if (line.trim() && line !== '---') {
+                    paragraph.push(line.trim());
+                }
+            }
+            flushParagraph();
+            article.replaceChildren(content);
+        }
+
+        // The main page and gallery dialogs supply their own back or close control when framed.
         (() => {
             const back = document.getElementById('portfolio-return');
-            const label = back.querySelector('.portfolio-return-label');
             // Copies of this page live beside each gallery, two folders below the homepage.
             const home = /\/portfolios\/[^/]+\/[^/]*$/.test(location.pathname) ? '../../' : './';
             const handStyles = document.createElement('link');
@@ -310,28 +487,58 @@ SOFTWARE.</pre>
             back.href = home + 'index.html?mode=3d';
             const watermark = document.querySelector('.license-watermark');
             if (watermark) watermark.src = home + 'assets/watermark.png';
+            const download = document.getElementById('download-license');
+            download.href = home + 'LICENSE';
+            document.getElementById('download-license-pdf').href = home + 'assets/TheDoShoots-License.pdf';
+            const printButton = document.getElementById('print-license-button');
+            let licenseRequest;
+            const loadLicense = () => licenseRequest ??= fetch(download.href).then(response => {
+                if (!response.ok) throw new Error('Unable to read the license');
+                return response.text();
+            }).catch(error => {
+                licenseRequest = undefined;
+                throw error;
+            });
+            const printableLicense = loadLicense().then(text => {
+                renderPrintLicense(text, document.getElementById('print-license'));
+                document.documentElement.classList.add('license-print-ready');
+            }).catch(() => {});
+            printButton.hidden = false;
+            printButton.addEventListener('click', async () => {
+                await printableLicense;
+                window.print();
+            });
+
+            const ask = document.getElementById('ask-license');
+            const status = document.getElementById('license-inspector-status');
+            ask.hidden = false;
+            ask.addEventListener('click', async () => {
+                ask.disabled = true;
+                status.textContent = '';
+                try {
+                    const [{ openInspector }, text] = await Promise.all([
+                        import(home + 'assets/js/photo-tools.js'),
+                        loadLicense(),
+                    ]);
+                    await openInspector(document.body, null, {
+                        documentContext: { title: 'License Agreements', text, localImageSrc: watermark.src },
+                    });
+                } catch (error) {
+                    status.textContent = 'Could not open the license inspector. Try again.';
+                    console.error('Could not open the license inspector', error);
+                } finally {
+                    ask.disabled = false;
+                }
+            });
             if (window.parent === window) return;
+            back.hidden = true;
             let closesFrame = false;
             try { closesFrame = typeof window.parent.closeiFrame === 'function'; } catch (_) { /* cross-origin embed */ }
-            if (!closesFrame) {
-                back.hidden = true;
-                document.documentElement.classList.add('license-nested');
-                return;
-            }
-            label.textContent = 'Back To Main Page';
-            back.setAttribute('aria-label', 'Back To Main Page');
-            back.href = home + 'index.html';
-            back.addEventListener('click', (event) => {
-                if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                try {
-                    window.parent.closeiFrame();
-                    event.preventDefault();
-                } catch (_) { /* follow the link */ }
-            });
+            if (!closesFrame) document.documentElement.classList.add('license-nested');
         })();
 
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.vlm-open, .vlm-settings-dialog[open]')) {
                 // Universal actions to close potential parents
                 window.parent.postMessage({ action: 'closeIframe' }, '*');
                 window.parent.postMessage({ action: 'closeLicense' }, '*');

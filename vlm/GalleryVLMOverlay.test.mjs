@@ -143,8 +143,8 @@ test('download progress comes from the event, and a finished download offers loa
     const world = stubWorld({ status: 'downloading', progress: { loaded: 50e6, total: 211e6 } });
     assert.equal(await world.gate.refresh(), 'downloading');
     assert.deepEqual(world.gate.progress, { loaded: 50e6, total: 211e6 });
-    world.gate.handleEvent({ modelId: world.settings.model, state: 'downloading', loaded: 100e6, total: 211e6 });
-    assert.deepEqual(describeProgress(world.gate.progress), { pct: 47, text: '100 MB of 211 MB' });
+    world.gate.handleEvent({ modelId: world.settings.model, state: 'downloading', loaded: 100e6, total: 211e6, bytesPerSecond: 5e6 });
+    assert.deepEqual(describeProgress(world.gate.progress), { pct: 47, text: '100 MB of 211 MB · 5.0 MB/s · About 23s left' });
     assert.equal(world.gate.canChat, false);
     world.gate.handleEvent({ modelId: world.settings.model, state: 'downloaded' });
     assert.equal(world.gate.view, 'downloaded');

@@ -1,4 +1,4 @@
-import { VLMManager } from '../../vlm/VLMManager.js?v=12';
+import { VLMManager } from '../../vlm/VLMManager.js?v=22';
 
 // Share the page's one engine and worker with the inspector panel. A local model
 // is used only if the visitor already downloaded it in Settings > AI Inspector;
@@ -75,7 +75,7 @@ export async function inspectCameraImage({ imageSrc, prompt, settings, signal, o
         signal.addEventListener('abort', abort, { once: true });
         try {
             manager.query(imageSrc, prompt, [], {
-                systemPrompt: `${settings.systemPrompt || ''}\nYou are the in-camera image inspector. Describe only visible image content in concise Markdown, using at most 40 words total. Do not give photography advice, capture tips, suggestions, or recommendations. Do not invent facts.`,
+                systemPrompt: `${settings.systemPrompt || ''}\nYou are the in-camera image inspector. Sound warm and lightly enthusiastic. Focus on what is visible in the current photo and redirect unrelated questions back to it. Describe visible image content in concise Markdown, using at most 40 words total. Do not give photography advice, capture tips, suggestions, or recommendations. Do not invent facts.`,
                 signal: controller.signal,
                 // Forty words is about sixty tokens; a local model stops here even if it ignores the instruction.
                 maxNewTokens,

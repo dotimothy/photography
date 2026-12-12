@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import { VLMManager, IDLE_RELEASE_MS, HIDDEN_RELEASE_MS, imageKey } from './VLMManager.js';
 import {
     listModels, getModel, resolvePlan, assessFit, modelFileUrl, estimatedBytes, formatBytes,
-    MODEL_CACHE_NAME, TRANSFORMERS_VERSION, SMALLEST_MODEL_ID, RUNTIME_FILE,
+    MODEL_CACHE_NAME, TRANSFORMERS_VERSION, SMALLEST_MODEL_ID, RUNTIME_FILE, LIQUID_16_ID, LIQUID_3_ID, GEMMA_4_ID,
 } from './modelCatalog.js';
+import { renameONNXExternalData } from './onnxExternalData.js';
 import { createModelStore, PROGRESS_INTERVAL_MS } from './modelStore.js';
 import {
     createFetchGuard, TokenBatcher, isRepeating, buildMessages, continuationTurns,
@@ -58,6 +59,43 @@ function fakeCaches() {
         async open(name) { if (!buckets.has(name)) buckets.set(name, bucket()); return buckets.get(name); },
         async keys() { return [...buckets.keys()]; },
         async delete(name) { return buckets.delete(name); },
+    };
+}
+
+function fakeModelDirectory(name = 'models') {
+    const entries = new Map();
+    function entry(name, kind, create, make) {
+        if (!entries.has(name) && create) entries.set(name, make());
+        const found = entries.get(name);
+        if (!found) throw new DOMException('Missing entry', 'NotFoundError');
+        if (found.kind !== kind) throw new DOMException('Wrong entry type', 'TypeMismatchError');
+        return found;
+    }
+    return {
+        name, kind: 'directory',
+        async *values() { yield* entries.values(); },
+        async removeEntry(name) {
+            if (!entries.delete(name)) throw new DOMException('Missing entry', 'NotFoundError');
+        },
+        async getDirectoryHandle(name, { create = false } = {}) {
+            return entry(name, 'directory', create, () => fakeModelDirectory(name));
+        },
+        async getFileHandle(name, { create = false } = {}) {
+            return entry(name, 'file', create, () => {
+                let file = new File([], name);
+                return {
+                    name, kind: 'file',
+                    async getFile() { return file; },
+                    async createWritable() {
+                        const chunks = [];
+                        return new WritableStream({
+                            write(chunk) { chunks.push(chunk); },
+                            close() { file = new File(chunks, name); },
+                        });
+                    },
+                };
+            });
+        },
     };
 }
 
@@ -163,7 +201,62 @@ test('catalog picks one file set per device class and accepts files cached by ea
     assert.equal(resolvePlan(model, partial, 'wasm').complete, false, 'a missing weight file means not downloaded');
     assert.deepEqual(resolvePlan(model, partial, 'wasm').missing, ['onnx/decoder_model_merged_q4.onnx']);
     assert.equal(resolvePlan(model, new Set([...legacyCpu].filter(path => path !== 'tokenizer.json')), 'wasm').complete, false);
-    assert.equal(resolvePlan(getModel('LiquidAI/LFM2.5-VL-450M-ONNX'), all, 'webgpu-f16').complete, false, 'models without a runtime never count');
+    assert.equal(resolvePlan(getModel('LiquidAI/LFM2.5-VL-450M-ONNX'), all, 'webgpu-f16').complete, false, 'Liquid graph files require the external data shards');
+});
+
+test('Liquid 450M requires the data shards for its selected graph files', () => {
+    const model = getModel('LiquidAI/LFM2.5-VL-450M-ONNX');
+    const graphs = ['embed_tokens_fp16', 'vision_encoder_fp16', 'decoder_model_merged_q4'];
+    const files = new Set([...CONFIGS, ...graphs.flatMap(name => [`onnx/${name}.onnx`, `onnx/${name}.onnx_data`])]);
+    const plan = resolvePlan(model, files, 'webgpu-f16');
+    assert.equal(plan.complete, true);
+    assert.deepEqual(plan.dtype, { embed_tokens: 'fp16', vision_encoder: 'fp16', decoder_model_merged: 'q4' });
+    files.delete('onnx/decoder_model_merged_q4.onnx_data');
+    assert.equal(resolvePlan(model, files, 'webgpu-f16').complete, false);
+});
+
+test('large vision models select their published graphs and require all external shards', () => {
+    const filesFor = (name, count = 1) => [
+        `onnx/${name}.onnx`,
+        ...Array.from({ length: count }, (_, i) => `onnx/${name}.onnx_data${i ? `_${i}` : ''}`),
+    ];
+    const legacyFiles = [
+        ...CONFIGS.filter(name => name !== 'preprocessor_config.json'), 'chat_template.jinja',
+        ...filesFor('embed_tokens_fp16'), ...filesFor('embed_images_q4'), ...filesFor('decoder_q4'),
+    ];
+    const legacy = resolvePlan(getModel(LIQUID_16_ID), legacyFiles, 'webgpu-f16');
+    assert.equal(legacy.complete, true);
+    assert.ok(legacy.files.includes('onnx/embed_images_q4.onnx_data'));
+
+    const liquidFiles = new Set([
+        ...CONFIGS, ...filesFor('embed_tokens_fp16'), ...filesFor('vision_encoder_q4'),
+        ...filesFor('decoder_model_merged_q4', 5),
+    ]);
+    assert.equal(resolvePlan(getModel(LIQUID_3_ID), liquidFiles, 'webgpu-f16').complete, true);
+    liquidFiles.delete('onnx/decoder_model_merged_q4.onnx_data_4');
+    assert.deepEqual(resolvePlan(getModel(LIQUID_3_ID), liquidFiles, 'webgpu-f16').missing, ['onnx/decoder_model_merged_q4.onnx_data_4']);
+
+    const gemmaFiles = [
+        ...CONFIGS, 'chat_template.jinja',
+        ...[...MODULES, 'audio_encoder'].flatMap(name => filesFor(`${name}_q4f16`)),
+    ];
+    assert.equal(resolvePlan(getModel(GEMMA_4_ID), gemmaFiles, 'webgpu-f16').complete, true);
+    assert.equal(resolvePlan(getModel(GEMMA_4_ID), gemmaFiles, 'webgpu').complete, false);
+});
+
+test('the Liquid adapter rewrites external file locations without touching unrelated ONNX fields', () => {
+    const field = (id, bytes) => [id * 8 + 2, bytes.length, ...bytes];
+    const text = value => [...new TextEncoder().encode(value)];
+    const graph = location => Uint8Array.from([
+        ...field(2, text('decoder_q4.onnx_data')),
+        ...field(7, field(5, field(13, [
+            ...field(1, text('location')), ...field(2, text(location)),
+        ]))),
+    ]);
+    assert.deepEqual(
+        renameONNXExternalData(graph('decoder_q4.onnx_data'), 'decoder_q4.onnx_data', 'decoder_model_merged_q4.onnx_data'),
+        graph('decoder_model_merged_q4.onnx_data'),
+    );
 });
 
 test('catalog sizes are stated per device and large models are flagged before download', () => {
@@ -323,6 +416,190 @@ test('a failed or truncated file is never stored, and the next attempt resumes w
     assert.equal((await store3.inspect(SMOL)).message, null);
 });
 
+test('storage preflight counts only missing files and skips the transfer when they do not fit', async () => {
+    const { env } = fakeStoreEnv();
+    env.fetch = fakeFetch({ truncate: { 'onnx/decoder_model_merged_q4.onnx': 2500 } });
+    await assert.rejects(createModelStore(env).download(SMOL), /expected 6000 bytes/);
+
+    env.fetch = fakeFetch();
+    const store = createModelStore(env);
+    env.navigator.storage.estimate = async () => ({ usage: 1000, quota: 6999 });
+    await assert.rejects(store.download(SMOL), /Only .* is available/);
+    assert.deepEqual(env.fetch.modelRequests(), []);
+    assert.equal((await store.inspect(SMOL)).storageBlocked, true);
+
+    env.navigator.storage.estimate = async () => ({ usage: 1000, quota: 7000 });
+    await store.download(SMOL);
+    assert.deepEqual(env.fetch.modelRequests(), [modelFileUrl(SMOL, 'onnx/decoder_model_merged_q4.onnx')]);
+    assert.equal((await store.inspect(SMOL)).storageBlocked, false);
+});
+
+test('Chrome cache-write failures offer memory loading and preserve completed files', async () => {
+    const { env, events } = fakeStoreEnv();
+    const cache = await env.caches.open(MODEL_CACHE_NAME);
+    const put = cache.put;
+    cache.put = async (url, response) => {
+        if (url.endsWith('decoder_model_merged_q4.onnx')) {
+            throw new DOMException('Unexpected internal error.', 'UnknownError');
+        }
+        await put(url, response);
+    };
+    const store = createModelStore(env);
+    await assert.rejects(store.download(SMOL), /Browser Cache rejected this file/);
+    const row = await store.inspect(SMOL);
+    assert.equal(row.storageBlocked, true);
+    assert.equal(row.diagnostics.stage, 'Cache write');
+    assert.equal(row.diagnostics.file, 'onnx/decoder_model_merged_q4.onnx');
+    assert.equal(row.diagnostics.expected, 6000);
+    assert.equal(row.diagnostics.errorName, 'UnknownError');
+    assert.equal(row.diagnostics.quota, 5e9);
+    assert.equal(row.partial, true);
+    assert.equal(events.at(-1).storageBlocked, true);
+});
+
+test('folder downloads retry missing weights and can be reconnected without using Browser Cache', async () => {
+    const { env, events } = fakeStoreEnv();
+    const directory = fakeModelDirectory();
+    env.fetch = fakeFetch({ truncate: { 'onnx/decoder_model_merged_q4.onnx': 2500 } });
+    const downloading = createModelStore(env);
+    downloading.setFolder(directory);
+    await assert.rejects(downloading.download(SMOL, { localFolder: true }), /in the selected folder/);
+    assert.equal(events.at(-1).diagnostics.stage, 'Folder write');
+    assert.equal((await downloading.inspectFolder()).find(row => row.modelId === SMOL).partial, true);
+
+    env.fetch = fakeFetch();
+    const reconnected = createModelStore(env);
+    reconnected.setFolder(directory);
+    await reconnected.download(SMOL, { localFolder: true });
+    assert.deepEqual(env.fetch.modelRequests(), [modelFileUrl(SMOL, 'onnx/decoder_model_merged_q4.onnx')]);
+    assert.equal((await reconnected.resolve(SMOL)).complete, false);
+    assert.equal(await reconnected.status(SMOL), 'downloaded');
+    assert.equal((await reconnected.resolveFolder(SMOL)).folder, directory);
+    assert.equal(await env.caches.has(MODEL_CACHE_NAME), false);
+    await reconnected.removeAll();
+    assert.equal(await reconnected.status(SMOL, { localFolder: true }), 'downloaded');
+});
+
+test('pausing retains verified files and cancelling the paused download clears its restart intent', async () => {
+    const { env, events, memory } = fakeStoreEnv();
+    const decoder = 'onnx/decoder_model_merged_q4.onnx';
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    env.fetch = fakeFetch({ gate: { [decoder]: gate } });
+    const store = createModelStore(env);
+    const transfer = store.download(SMOL);
+    const paused = assert.rejects(transfer, /Download paused/);
+    for (let attempt = 0; attempt < 100 && !env.fetch.modelRequests().includes(modelFileUrl(SMOL, decoder)); ++attempt) {
+        await tick(5);
+    }
+    assert.ok(env.fetch.modelRequests().includes(modelFileUrl(SMOL, decoder)));
+    const stopping = store.pause(SMOL);
+    release();
+    await stopping;
+    await paused;
+    const row = await store.inspect(SMOL);
+    assert.equal(row.paused, true);
+    assert.ok(row.cachedBytes > 0);
+    await store.cancel(SMOL);
+    assert.equal((await store.inspect(SMOL)).cancelled, true);
+    assert.equal((await store.inspect(SMOL)).paused, false);
+    assert.equal(events.at(-1).message, 'Download cancelled');
+    assert.equal(memory.has('tdsVlmDownloadIntent'), false);
+    assert.deepEqual(await store.resumePending(), []);
+});
+
+test('models copy between Browser Cache and a local folder without network requests', async () => {
+    const { env } = fakeStoreEnv();
+    await createModelStore(env).download(SMOL);
+    const offline = createModelStore({ ...env, fetch: async () => { throw new Error('Unexpected network request'); } });
+    offline.setFolder(fakeModelDirectory());
+    await offline.download(SMOL, { localFolder: true, copyFrom: 'cache' });
+    assert.equal((await offline.resolve(SMOL)).complete, true);
+    assert.equal((await offline.resolveFolder(SMOL)).complete, true);
+
+    await offline.remove(SMOL);
+    await offline.download(SMOL, { copyFrom: 'folder' });
+    assert.equal((await offline.resolve(SMOL)).complete, true);
+    assert.equal((await offline.resolveFolder(SMOL)).complete, true);
+});
+
+test('cancelling a copy stops the active file and leaves its Browser Cache source intact', async () => {
+    const { env } = fakeStoreEnv();
+    const store = createModelStore(env);
+    await store.download(SMOL);
+    store.setFolder(fakeModelDirectory());
+    const cache = await env.caches.open(MODEL_CACHE_NAME);
+    const decoder = modelFileUrl(SMOL, 'onnx/decoder_model_merged_q4.onnx');
+    const match = cache.match;
+    let requested, release;
+    const reading = new Promise(resolve => { requested = resolve; });
+    const gate = new Promise(resolve => { release = resolve; });
+    cache.match = async url => {
+        if (url !== decoder) return match(url);
+        const original = await match(url);
+        return new Response(new ReadableStream({
+            async pull(controller) {
+                requested();
+                await gate;
+                if (!controller.desiredSize) return;
+                controller.enqueue(new Uint8Array(await original.arrayBuffer()));
+                controller.close();
+            },
+        }));
+    };
+    const copying = store.download(SMOL, { localFolder: true, copyFrom: 'cache' });
+    const cancelled = assert.rejects(copying, { name: 'AbortError' });
+    await reading;
+    const stopping = store.cancel(SMOL, { localFolder: true });
+    release();
+    await stopping;
+    await cancelled;
+    assert.equal((await store.resolve(SMOL)).complete, true);
+    assert.equal((await store.resolveFolder(SMOL)).complete, false);
+});
+
+test('deleting a folder model keeps cache files, shared runtime, other models and unrelated files', async () => {
+    const { env, events } = fakeStoreEnv();
+    const store = createModelStore(env);
+    const library = fakeModelDirectory();
+    store.setFolder(library);
+    await store.download(SMOL);
+    await store.download(SMOL, { localFolder: true, copyFrom: 'cache' });
+    await store.download(FAST, { localFolder: true });
+    const owner = await library.getDirectoryHandle(SMOL.split('/')[0]);
+    const model = await owner.getDirectoryHandle(SMOL.split('/')[1]);
+    const unrelated = await model.getFileHandle('notes.txt', { create: true });
+    const onnx = await model.getDirectoryHandle('onnx');
+    await onnx.getFileHandle('decoder_model_merged_q4.onnx_data_2', { create: true });
+
+    await store.removeFolder(SMOL);
+    assert.equal((await store.resolveFolder(SMOL)).complete, false);
+    assert.equal((await store.resolve(SMOL)).complete, true);
+    assert.equal((await store.resolveFolder(FAST)).complete, true);
+    assert.equal(await model.getFileHandle('notes.txt'), unrelated);
+    const runtime = await library.getDirectoryHandle('_runtime');
+    assert.equal((await (await runtime.getFileHandle(RUNTIME.path)).getFile()).size, RUNTIME.size);
+    await assert.rejects(onnx.getFileHandle('decoder_model_merged_q4.onnx_data_2'), { name: 'NotFoundError' });
+    assert.equal(events.at(-1).localFolder, true);
+    assert.equal(events.at(-1).removed, true);
+});
+
+test('Compute Device selects CPU weights and explicit GPU never allows the WASM fallback', async () => {
+    const { env, memory } = fakeStoreEnv();
+    const store = createModelStore(env);
+    store.setDevicePreference('cpu');
+    assert.equal(await store.deviceClass(), 'wasm');
+    assert.equal(memory.get('vlmComputeDevice'), 'cpu');
+    const cpu = await store.downloadToMemory(SMOL, new AbortController(), () => {});
+    assert.equal(cpu.device, 'wasm');
+    store.setDevicePreference('gpu');
+    const gpu = await store.downloadToMemory(SMOL, new AbortController(), () => {});
+    assert.equal(gpu.device, 'webgpu');
+    assert.equal(gpu.fallback, null);
+    const unsupported = createModelStore({ ...env, deviceClass: 'wasm' });
+    await assert.rejects(unsupported.download(SMOL), /WebGPU is unavailable/);
+});
+
 test('remove deletes one model and keeps the others and the shared runtime', async () => {
     const { env, events } = fakeStoreEnv();
     const store = createModelStore(env);
@@ -415,9 +692,9 @@ test('init and restart never start a worker for a model that is not downloaded',
     assert.equal(manager.isReady || manager.isLoading, false);
     assert.throws(() => manager.query('data:,x', 'q', [], {}), /Load A Model/, 'nothing to ask: no model is loaded');
 
-    manager.init('LiquidAI/LFM2.5-VL-450M-ONNX');
+    manager.init(LIQUID_16_ID);
     await tick();
-    assert.match(announced.at(-1).message, /Not available in this build/);
+    assert.deepEqual(announced.at(-1), { modelId: LIQUID_16_ID, state: 'not-downloaded' });
     assert.equal(FakeWorker.created.length, 0);
 });
 
@@ -499,6 +776,30 @@ test('a downloaded model loads in one worker with a device plan, only after an e
     assert.equal(await load, true);
     assert.equal(FakeWorker.created.length, 2);
     assert.equal(FakeWorker.created[1].messages[0].family, 'fastvlm');
+});
+
+test('a cached model load can be cancelled without deleting its files', async () => {
+    const { manager } = freshManager([SMOL]);
+    const loading = manager.load(SMOL);
+    await tick();
+    const worker = FakeWorker.created[0];
+    assert.equal(manager.cancelLoad(SMOL), true);
+    assert.equal(await loading, false);
+    assert.equal(worker.terminated, true);
+    assert.equal(await manager._store.status(SMOL), 'downloaded');
+    assert.equal(manager.isLoading, false);
+});
+
+test('an unexplained worker failure identifies the model, device and last startup stage', async () => {
+    const { manager } = freshManager([SMOL]);
+    const loading = manager.load(SMOL);
+    const failure = assert.rejects(loading, /SmolVLM 256M worker stopped on GPU.*Stage: Initialising ONNX runtime.*no specific cause/);
+    await tick();
+    const worker = FakeWorker.created[0];
+    worker.reply({ type: 'progress', stage: 'compile', pct: 60, message: 'Initialising ONNX runtime…' });
+    worker.onerror({ message: '' });
+    await failure;
+    assert.equal(worker.terminated, true);
 });
 
 test('a load error stops the worker and reports state error', async () => {
@@ -707,6 +1008,16 @@ test('messages follow each family template and put the image on the first user t
     ]);
     assert.deepEqual(buildMessages('fastvlm', [], 'Describe.'), [{ role: 'user', content: '<image>Describe.' }]);
     assert.deepEqual(buildMessages('fastvlm', history, 'More?').map(message => message.content), ['<image>What is this?', 'A bird.', 'More?']);
+});
+
+test('Liquid and Gemma keep photo instructions in a separate system turn', () => {
+    for (const family of ['lfm2vl', 'gemma4']) {
+        const messages = buildMessages(family, [], 'What color is this?', 'Answer questions about the photo.');
+        assert.deepEqual(messages, [
+            { role: 'system', content: 'Answer questions about the photo.' },
+            { role: 'user', content: [{ type: 'image' }, { type: 'text', text: 'What color is this?' }] },
+        ]);
+    }
 });
 
 /** Stand-ins for Transformers.js with the same call shapes the engine relies on. */

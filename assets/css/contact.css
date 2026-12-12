@@ -23,6 +23,8 @@ main {
 
 .contact-embedded main { margin-top: max(3.5rem, 8vh); }
 
+.contact-form { display: block; width: 100%; height: clamp(28rem, 80svh, 56rem); border: 0; border-radius: .75rem; background: white; color-scheme: light; }
+
 .contact-signature { width: min(15rem, 65%); }
 h1 { font-size: clamp(2rem, 8vw, 4rem); margin: .75rem 0 1.5rem; }
 

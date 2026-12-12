@@ -27,6 +27,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+    <script data-goatcounter="https://thedoshoots.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
 
 <base target="_blank">
@@ -138,6 +139,8 @@
        One row: the way back on the left, one Menu key on the right. Everything else is on
        the camera itself or inside the menu. Keys borrow the camera's moulded buttons:
        dark glass, a hairline rim, and a short press travel. */
+    .about-portrait-icon { border-radius: 50%; }
+
     .camera-key {
         display: inline-flex;
         align-items: center;
@@ -166,6 +169,7 @@
         transition: border-color .15s ease, background-color .15s ease, color .15s ease, transform .08s ease;
     }
 
+    .camera-key:has(> i:only-child) { padding-inline: 0; }
     .camera-key i { width: 16px; font-size: 14px; text-align: center; }
     .camera-key:hover { border-color: rgba(255, 255, 255, .34); background: rgba(14, 20, 32, .82); }
     .camera-key:active { transform: translateY(1px) scale(.98); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55); }
@@ -220,7 +224,6 @@
 
     .controls-container.expanded .controls-scrim { opacity: 1; visibility: visible; pointer-events: auto; }
 
-    /* The menu reads like the camera's own menu page: one list, a cursor row, live values on the right. */
     .controls-group {
         position: absolute;
         z-index: 1;
@@ -231,8 +234,8 @@
         max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - 64px - env(safe-area-inset-bottom));
         overflow-y: auto;
         overscroll-behavior: contain;
-        display: flex;
-        flex-direction: column;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 2px;
         padding: 8px;
         border: 1px solid rgba(255, 255, 255, .14);
@@ -276,12 +279,12 @@
     }
 
     .icon-btn i { flex: none; width: 20px; font-size: 15px; text-align: center; color: #9fb3c2; }
-    .icon-btn::after { content: attr(data-label); flex: 1; order: 1; }
-    .icon-btn .menu-value { order: 2; color: #9fb3c2; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .icon-btn { justify-content: center; }
+    .icon-btn .menu-value { display: none; }
     .icon-btn:hover { background: rgba(255, 255, 255, .07); }
     .icon-btn:active { background: rgba(255, 255, 255, .12); }
     .icon-btn:focus-visible { outline: 2px solid #00e5ff; outline-offset: 3px; background: rgba(0, 229, 255, .08); }
-    .icon-btn[aria-pressed="true"] i, .icon-btn[aria-pressed="true"] .menu-value { color: #00e5ff; }
+    .icon-btn[aria-pressed="true"] i { color: #00e5ff; }
     .icon-btn:disabled { opacity: .5; cursor: progress; }
     .icon-btn[hidden], .browsing-photos #btn-home { display: none; }
 
@@ -320,22 +323,11 @@
     .ui-footer a:hover { text-decoration-color: currentColor; }
     .ui-footer a:focus-visible { outline: 2px solid #00e5ff; outline-offset: 3px; }
 
-    /* Short landscape screens: two columns keep the whole menu in view. */
-    @media (max-height: 520px) and (min-width: 540px) {
-        .controls-group {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            width: min(520px, calc(100vw - 24px - var(--vlm-pane-width, 0px)));
-        }
-
-        .controls-divider { display: none; }
-        .controls-status, .ui-footer { grid-column: 1 / -1; }
-    }
+    .controls-divider, .controls-status, .ui-footer { grid-column: 1 / -1; }
 
     /* Phone landscape in a camera view: the exit shrinks to its arrow so the display keeps the width. */
     @media (orientation: landscape) and (max-height: 500px) {
         body.camera-inspecting .mobile-camera-exit { width: 48px; padding: 0; }
-        body.camera-inspecting .mobile-camera-exit .camera-key-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -575,6 +567,7 @@
     }
 
     .secondary-btn {
+        text-decoration: none;
         border-color: rgba(255, 255, 255, 0.18) !important;
         color: rgba(255, 255, 255, 0.55) !important;
         font-size: 0.95rem;
@@ -593,13 +586,9 @@
     .primary-destinations { display: flex; gap: 6px; z-index: 1; }
     .primary-destinations .camera-key { background: transparent; border-color: transparent; }
     .controls-container.expanded .primary-destinations { visibility: hidden; }
-    #btn-contact { font-weight: 700; }
-    .desktop-control-label { display: none; }
 
     @media (min-width: 769px) and (pointer: fine) {
         .home-destinations { display: none; }
-        #btn-controls-toggle .mobile-control-label { display: none; }
-        .desktop-control-label { display: inline; }
     }
 
     @media (max-width: 768px), (pointer: coarse) {
@@ -697,7 +686,7 @@
 
     .settings-header h2 {
         margin: 0;
-        font: 600 18px/1.2 'Roboto', sans-serif;
+        font: 600 22px/1.2 'Roboto', sans-serif;
         letter-spacing: .01em;
     }
 
@@ -782,10 +771,13 @@
         transform: translateX(26px);
     }
 
+    .setting-category,
+    #settings-pane-controls legend {
+        font: 600 16px/1.3 'Roboto', sans-serif;
+        color: #eef4f8;
+    }
+
     .setting-category {
-        font: 600 12px/1.3 'Roboto', sans-serif;
-        letter-spacing: .04em;
-        color: #9fb3c2;
         margin: 18px 0 8px;
         padding-bottom: 8px;
         border-bottom: 1px solid rgba(255, 255, 255, .1);
@@ -846,14 +838,28 @@
     .settings-pane.active { display: block; }
 
     /* ── Local model list: search, per-model download state, storage ────── */
+    .vlm-model-filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 12px;
+        margin-bottom: 6px;
+    }
+    .vlm-model-sort {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: #aebbc7;
+        font-size: 0.78rem;
+    }
     .vlm-model-search-wrap {
+        flex: 1 1 200px;
         display: flex;
         align-items: center;
         background: #1a1a1a;
         border: 1px solid #333;
         border-radius: 6px;
         padding: 6px 10px;
-        margin-bottom: 6px;
     }
     .vlm-model-search-wrap input {
         flex: 1;
@@ -936,6 +942,8 @@
         text-transform: uppercase; letter-spacing: 0.5px; vertical-align: middle;
         font-weight: 600;
     }
+    .vlm-model-item-id a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+    .vlm-model-item-id a:hover { color: var(--accent-color); }
     .vlm-model-tag.recommended { background: rgba(186, 104, 200, 0.22); color: #ce93d8; }
     .vlm-model-tag.small { background: rgba(129, 199, 132, 0.22); color: #a5d6a7; }
     .vlm-model-tag.webgpu { background: rgba(79, 195, 247, 0.22); color: #81d4fa; }
@@ -953,12 +961,17 @@
         margin-top: 6px;
         min-width: 0;
     }
+    .vlm-model-state[hidden] { display: none; }
     .vlm-model-status {
         flex: 1 1 130px;
         min-width: 0;
         font-size: 0.73rem; color: #9fb0bd; line-height: 1.4;
         overflow-wrap: anywhere;
     }
+    #vlm-local-folder-row[hidden] { display: none; }
+    .vlm-download-diagnostics { flex: 1 1 100%; color: #aebbc7; font-size: 0.73rem; }
+    .vlm-download-diagnostics summary { cursor: pointer; }
+    .vlm-download-diagnostics ul { margin: 5px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
     .vlm-model-status.ok { color: #80e8c0; }
     .vlm-model-status.error { color: #ff9a8a; }
     .vlm-model-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -978,16 +991,7 @@
     .vlm-model-btn.danger { border-color: #5a3030; background: #2c1a1a; color: #ff9a9a; }
     .vlm-model-btn.danger:hover:not(:disabled) { border-color: #8a4040; background: #3a1f1f; }
     .vlm-model-btn-size { margin-left: 6px; opacity: 0.75; font-variant-numeric: tabular-nums; }
-    .vlm-model-progress {
-        flex: 1 1 100%;
-        height: 4px; border-radius: 2px;
-        background: #25303a; overflow: hidden;
-    }
-    .vlm-model-progress-fill {
-        height: 100%; width: 0%;
-        background: var(--accent-color);
-        transition: width 0.25s linear;
-    }
+    .vlm-model-progress { flex: 1 1 100%; }
     .vlm-model-warning {
         flex: 1 1 100%;
         margin: 0; padding: 7px 9px;
@@ -996,8 +1000,6 @@
         color: #ffcf8a; font-size: 0.72rem; line-height: 1.45;
     }
     .vlm-storage { display: flex; flex-direction: column; gap: 8px; }
-    .vlm-storage-bar { height: 4px; border-radius: 2px; background: #25303a; overflow: hidden; }
-    .vlm-storage-fill { height: 100%; width: 0%; background: var(--accent-color); transition: width 0.3s; }
     .vlm-storage-line { color: #9fb0bd; font-size: 0.74rem; line-height: 1.5; overflow-wrap: anywhere; }
     .vlm-storage-line strong { color: #e6eef3; font-weight: 500; }
     .vlm-storage-item {
@@ -1008,7 +1010,7 @@
     .vlm-storage-item code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.68rem; color: #8a98a5; }
     .vlm-storage-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
     @media (prefers-reduced-motion: reduce) {
-        .vlm-model-progress-fill, .vlm-storage-fill, .vlm-model-item, .vlm-model-btn { transition: none; }
+        .vlm-model-item, .vlm-model-btn { transition: none; }
     }
 
     .setting-select {
@@ -1238,9 +1240,13 @@
         top: max(12px, env(safe-area-inset-top));
         left: max(12px, env(safe-area-inset-left));
         z-index: 5000;
+        padding-inline: 0;
     }
 
     .close-iframe[hidden] { display: none; }
+    .close-iframe .close-iframe-home,
+    .close-iframe.returns-to-2d i { display: none; }
+    .close-iframe.returns-to-2d .close-iframe-home { display: block; font-size: 18px; }
 
     /* --- EPIC SPACE INTRO --- */
     #space-intro {
@@ -1341,6 +1347,10 @@
         }
     }
 
+    #space-intro.static-splash { display: block !important; }
+    .static-splash #space-canvas { visibility: hidden; }
+    .static-splash .warp-text, .static-splash .warp-sub { animation: none; opacity: 1; color: white; }
+
     iframe {
         flex: 1;
         border: none;
@@ -1358,8 +1368,35 @@
     }
 
     @media (max-width: 768px) {
+        #space-intro { height: 100dvh; overflow: hidden; background: #070c18; }
+        #space-intro::before {
+            content: "";
+            position: absolute;
+            inset: -4%;
+            background: linear-gradient(0deg, #050913cc, #08142755 64%, #05091366),
+                        url('./assets/starshalo.jpg') center / cover;
+            animation: mobile-star-drift 4s ease-out both;
+        }
+        #space-intro.static-splash::before { animation: none; }
+        #space-canvas { display: none; }
+        #space-intro .warp-text {
+            margin: 0;
+            font-size: clamp(1.75rem, 7.5vw, 3.2rem);
+            letter-spacing: .16em;
+            color: white;
+            -webkit-text-stroke: 0;
+            animation: fadeInSimple .8s ease-out both;
+        }
+        #space-intro .warp-sub { margin-top: 1em; font-size: .7rem; letter-spacing: .23em; }
+        #space-intro.static-splash .warp-text, #space-intro.static-splash .warp-sub { animation: none; opacity: 1; }
+        @keyframes mobile-star-drift {
+            from { transform: scale(1.01); }
+            to { transform: scale(1.12) translateY(-1%); }
+        }
         #btn-skip-intro {
-            bottom: calc(96px + env(safe-area-inset-bottom)) !important;
+            min-height: 44px;
+            white-space: nowrap;
+            bottom: calc(9vh + env(safe-area-inset-bottom)) !important;
         }
     }
 
@@ -1396,6 +1433,7 @@
         }
     }
 </style>
+<link rel="stylesheet" href="./vlm/progress.css" id="vlm-progress-css">
 <link rel="stylesheet" href="./assets/css/mobile-home.css">
 <link rel="stylesheet" href="./assets/css/space-scene.css">
 <link rel="stylesheet" href="./assets/css/hand-controls.css">
@@ -1529,44 +1567,46 @@
         <div class="controls-container" id="controls-container">
             <div class="controls-scrim" id="controls-scrim" aria-hidden="true"></div>
             <!-- TOP LEFT: the one way back (2D list to the camera). The camera views use Exit Camera View below. -->
-            <button type="button" class="camera-key mobile-browse-button" onclick="toggleMode(true)">Back To Camera</button>
-            <button type="button" class="camera-key" id="btn-open-camera" aria-keyshortcuts="B" title="Open Camera (B)">Open Camera</button>
+            <button type="button" class="camera-key mobile-browse-button" onclick="toggleMode(true)" aria-label="Back To Camera" title="Back To Camera"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+            <button type="button" class="camera-key" id="btn-open-camera" aria-keyshortcuts="B" title="Open Camera (B)" aria-label="Open Camera"><i class="fas fa-camera" aria-hidden="true"></i></button>
             <!-- TOP RIGHT: the single menu key. Everything that cannot live on the camera is inside it. -->
             <nav class="primary-destinations" aria-label="Portfolio Destinations">
-                <button type="button" class="camera-key" id="btn-desktop-galleries">Galleries</button>
-                <a class="camera-key" href="./about.html" data-home-panel>About</a>
-                <a class="camera-key" href="./contact.html" target="_blank" rel="noopener" data-home-panel>Contact</a>
+                <button type="button" class="camera-key" id="btn-desktop-galleries" aria-label="Galleries" title="Galleries"><i class="fas fa-images" aria-hidden="true"></i></button>
+                <a class="camera-key" href="./about.html" data-home-panel aria-label="About" title="About"><img class="about-portrait-icon" src="./assets/about-photographer-icon.jpg" width="26" height="26" alt=""></a>
+                <a class="camera-key" href="./contact.html" target="_blank" rel="noopener" data-home-panel aria-label="Contact" title="Contact"><i class="fas fa-envelope" aria-hidden="true"></i></a>
             </nav>
             <button type="button" class="camera-key" id="btn-controls-toggle" aria-label="Menu" aria-expanded="false" aria-controls="home-controls">
-                <i class="fas fa-bars" aria-hidden="true"></i><span class="mobile-control-label">Menu</span><span class="desktop-control-label">More</span>
+                <i class="fas fa-bars" aria-hidden="true"></i>
             </button>
 
             <!-- MENU -->
             <nav class="controls-group" id="home-controls" aria-label="Site Menu">
-                <button type="button" class="icon-btn home-destinations" id="btn-home" data-label="Galleries" aria-label="Galleries">
+                <button type="button" class="icon-btn home-destinations" id="btn-home" title="Galleries" aria-label="Galleries">
                     <i class="fas fa-images" aria-hidden="true"></i>
                 </button>
-                <a href="about.html" target="_self" class="icon-btn home-destinations" id="btn-about" data-label="About" aria-label="About">
-                    <i class="fas fa-user" aria-hidden="true"></i>
+                <a href="about.html" target="_self" class="icon-btn home-destinations" id="btn-about" title="About" aria-label="About">
+                    <img class="about-portrait-icon" src="./assets/about-photographer-icon.jpg" width="26" height="26" alt="">
                 </a>
-                <a href="./contact.html" target="_blank" rel="noopener" data-home-panel class="icon-btn home-destinations" id="btn-contact" data-label="Contact" aria-label="Contact">
+                <a href="./contact.html" target="_blank" rel="noopener" data-home-panel class="icon-btn home-destinations" id="btn-contact" title="Contact" aria-label="Contact">
                     <i class="fas fa-envelope" aria-hidden="true"></i>
                 </a>
                 <hr class="controls-divider home-destinations">
-                <button type="button" class="icon-btn" id="btn-open-inspector" data-label="AI Inspector" aria-label="AI Inspector" onclick="openPortfolioInspector()">
+                <button type="button" class="icon-btn" id="btn-replay-splash" title="Replay Splash" aria-label="Replay Splash">
+                    <i class="fas fa-redo" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="icon-btn" id="btn-open-inspector" title="AI Inspector" aria-label="AI Inspector" onclick="openPortfolioInspector()">
                     <i class="fas fa-search-plus" aria-hidden="true"></i>
                 </button>
-                <hr class="controls-divider">
-                <button type="button" class="icon-btn" id="btn-mute" data-label="Sound" aria-label="Sound" aria-pressed="false">
+                <button type="button" class="icon-btn" id="btn-mute" title="Sound" aria-label="Sound" aria-pressed="false">
                     <i class="fas fa-volume-mute" aria-hidden="true"></i><span class="menu-value" aria-hidden="true">Off</span>
                 </button>
-                <button type="button" class="icon-btn" id="btn-fullscreen" data-label="Fullscreen" aria-label="Fullscreen" aria-pressed="false">
+                <button type="button" class="icon-btn" id="btn-fullscreen" title="Fullscreen" aria-label="Fullscreen" aria-pressed="false">
                     <i class="fas fa-expand" aria-hidden="true"></i><span class="menu-value" aria-hidden="true">Off</span>
                 </button>
-                <button type="button" class="icon-btn" id="btn-reset-view" data-label="Reset View" aria-label="Reset View" onclick="resetCameraPage()">
+                <button type="button" class="icon-btn" id="btn-reset-view" title="Reset View" aria-label="Reset View" onclick="resetCameraPage()">
                     <i class="fas fa-undo" aria-hidden="true"></i>
                 </button>
-                <button type="button" class="icon-btn" id="btn-open-settings" data-label="Settings" aria-label="Settings">
+                <button type="button" class="icon-btn" id="btn-open-settings" title="Settings" aria-label="Settings">
                     <i class="fas fa-sliders-h" aria-hidden="true"></i>
                 </button>
                 <hr class="controls-divider">
@@ -1574,6 +1614,7 @@
                 <div class="controls-status" data-site-performance-slot></div>
                 <div class="ui-footer" id="ui-footer">
                     <span>© 2026 TheDoShoots</span>
+                    <span id="portfolio-views" hidden></span>
                     <a href="https://timothydo.me/" target="_blank" rel="noopener">Timothy Do</a>
                     <a href="license.html" target="_self" id="link-license">All Rights Reserved</a>
                     <a href="https://github.com/dotimothy/photography" target="_blank" rel="noopener">GitHub</a>
@@ -1633,8 +1674,7 @@
                 <div class="welcome-buttons">
                     <button class="explore-btn" onclick="startExperience()">Explore Portfolio</button>
                     <button class="explore-btn secondary-btn" onclick="handleNav('about.html', true)">About Me</button>
-                    <a href="./contact.html" target="_blank" rel="noopener" data-home-panel class="explore-btn secondary-btn"
-                        style="text-decoration: none; display: inline-block;">Contact</a>
+                    <a href="./contact.html" target="_blank" rel="noopener" data-home-panel class="explore-btn secondary-btn">Contact</a>
                 </div>
             </div>
         </div>
@@ -1642,7 +1682,7 @@
     </div>
 
     <!-- TOP LEFT while at the camera: the one way back out. It also works mid-flight. -->
-    <button type="button" class="camera-key mobile-step-back mobile-camera-exit" onclick="leaveCameraInspection(true)"><span aria-hidden="true">&#8592;</span><span class="camera-key-label">Exit Camera View</span></button>
+    <button type="button" class="camera-key mobile-step-back mobile-camera-exit" onclick="leaveCameraInspection(true)" aria-label="Exit Camera View" title="Exit Camera View"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
     <p id="camera-keyboard-help" class="camera-screen-reader">Interactive Camera. Keyboard: B opens the rear camera screen, V looks through the viewfinder, Enter or Space presses the shutter, which opens the live space view and then captures it, left and right arrows browse photos, C lists the full galleries, M or H returns to the camera home screen, L opens the live space view, I inspects the photo when AI is enabled, S opens the camera menu, Z cycles the lens from 18 to 300 millimeters, D toggles star drift, and Escape leaves the camera view. Shift plus arrow keys pans a zoomed photo or aims the live view; Home recenters. Pictures from each collection orbit the camera. Press 1 to 5, or use the collections list beside the camera, to bring a collection forward; there, left and right arrows choose a photograph, Enter or Space opens it in its gallery, and Escape returns to the camera. Mouse: click a control on the camera or a button on its screen, scroll over the lens or a display to zoom, drag a zoomed photo to pan, or use its overview map. Touch: tap the camera screen to bring the camera to you, then use the keys on its screen. Pinch to zoom, double-tap to zoom in or reset, swipe an unzoomed photo to browse, and drag the live view to aim. Exit Camera View is at the top left whenever you are at the camera. Use the top navigation for Galleries, About and Contact. Open More or Menu for AI Inspector, Sound, Fullscreen, Reset View and Settings. Escape closes the menu.</p>
     <p id="camera-action-status" class="camera-screen-reader" role="status"></p>
 
@@ -1660,23 +1700,45 @@
                     <button class="settings-tab active" type="button" data-tab="general">General</button>
                     <button class="settings-tab" type="button" data-tab="controls">Controls</button>
                     <button class="settings-tab" type="button" data-tab="rendering">Rendering</button>
-                    <button class="settings-tab" type="button" data-tab="gallery">Gallery</button>
                     <button class="settings-tab" type="button" data-tab="ai">AI Inspector</button>
                     <button class="settings-tab" type="button" data-tab="voice">Voice</button>
+                    <button class="settings-tab" type="button" data-tab="debug">Debug Information</button>
                 </div>
 
                 <!-- ── Pane: General ─────────────────────────────────────── -->
                 <div class="settings-pane active" id="settings-pane-general">
                     <div class="setting-row">
-                        <span class="setting-label">3D immersive mode</span>
+                        <span class="setting-label">3D Immersive Mode</span>
                         <div class="toggle-switch active" id="toggle-3d-mode"><div class="toggle-knob"></div></div>
                     </div>
                     <div class="setting-row">
-                        <span class="setting-label">Data saver (smaller photos)</span>
+                        <span class="setting-label">Data Saver (Smaller Photos)</span>
                         <div class="toggle-switch" id="toggle-saver"><div class="toggle-knob"></div></div>
                     </div>
+                    <div class="setting-category">Gallery</div>
                     <div class="setting-row">
-                        <span class="setting-label">Debug information</span>
+                        <span class="setting-label">Auto Slideshow (?slideshow)</span>
+                        <div class="toggle-switch" id="toggle-slideshow"><div class="toggle-knob"></div></div>
+                    </div>
+                    <div class="setting-row">
+                        <span class="setting-label">Interval (ms) (?interval=)</span>
+                        <input type="number" id="input-interval" value="3000" step="500"
+                            style="width: 80px; background: #222; color: #fff; border: 1px solid #444; padding: 5px; border-radius: 4px;">
+                    </div>
+                    <div class="setting-row">
+                        <span class="setting-label">Auto Fullscreen Viewer (?fullscreen)</span>
+                        <div class="toggle-switch" id="toggle-viewer-fs"><div class="toggle-knob"></div></div>
+                    </div>
+                    <div class="setting-row">
+                        <span class="setting-label">Direct Links (No iFrame)</span>
+                        <div class="toggle-switch" id="toggle-direct"><div class="toggle-knob"></div></div>
+                    </div>
+                </div>
+
+                <!-- Pane: Debug Information -->
+                <div class="settings-pane" id="settings-pane-debug">
+                    <div class="setting-row">
+                        <span class="setting-label">Debug Information</span>
                         <div class="toggle-switch" id="toggle-debug"><div class="toggle-knob"></div></div>
                     </div>
                 </div>
@@ -1698,7 +1760,7 @@
                     <p class="rendering-note" id="render-reflections-note">Adds reflections from the LCD and studio lights when the 3D camera is close and still.</p>
                     <div class="setting-category">Starfield</div>
                     <div class="setting-row">
-                        <label class="setting-label" for="render-star-density">Star density</label>
+                        <label class="setting-label" for="render-star-density">Star Density</label>
                         <select class="setting-select" id="render-star-density" data-render-setting="density">
                             <option value="off">Off</option>
                             <option value="low">Low</option>
@@ -1708,7 +1770,7 @@
                         </select>
                     </div>
                     <div class="setting-row">
-                        <label class="setting-label" for="render-star-brightness">Star brightness</label>
+                        <label class="setting-label" for="render-star-brightness">Star Brightness</label>
                         <div class="rendering-range">
                             <input type="range" id="render-star-brightness" data-render-setting="brightness"
                                 min="50" max="150" step="5" value="100">
@@ -1716,15 +1778,15 @@
                         </div>
                     </div>
                     <label class="setting-row" for="render-atmosphere">
-                        <span class="setting-label">Atmospheric glow</span>
+                        <span class="setting-label">Atmospheric Glow</span>
                         <input type="checkbox" id="render-atmosphere" data-render-setting="atmosphere" checked>
                     </label>
                     <label class="setting-row" for="render-asteroids">
-                        <span class="setting-label">Asteroid field</span>
+                        <span class="setting-label">Asteroid Field</span>
                         <input type="checkbox" id="render-asteroids" data-render-setting="asteroids" checked>
                     </label>
                     <div class="setting-row">
-                        <label class="setting-label" for="render-asteroid-density">Asteroid density</label>
+                        <label class="setting-label" for="render-asteroid-density">Asteroid Density</label>
                         <select class="setting-select" id="render-asteroid-density" data-render-setting="asteroidDensity">
                             <option value="low">Low</option>
                             <option value="medium">Medium</option>
@@ -1734,40 +1796,19 @@
                     </div>
                     <div class="setting-category">Motion</div>
                     <label class="setting-row" for="render-asteroid-motion">
-                        <span class="setting-label">Asteroid drift &amp; rotation</span>
+                        <span class="setting-label">Asteroid Drift &amp; Rotation</span>
                         <input type="checkbox" id="render-asteroid-motion" data-render-setting="asteroidMotion" checked>
                     </label>
                     <label class="setting-row" for="render-star-motion">
-                        <span class="setting-label">Star drift</span>
+                        <span class="setting-label">Star Drift</span>
                         <input type="checkbox" id="render-star-motion" data-render-setting="starMotion" checked>
                     </label>
                     <label class="setting-row" for="render-camera-motion">
-                        <span class="setting-label">Camera float &amp; pulse</span>
+                        <span class="setting-label">Camera Float &amp; Pulse</span>
                         <input type="checkbox" id="render-camera-motion" data-render-setting="cameraMotion" checked>
                     </label>
                     <p class="rendering-note" id="rendering-status" role="status"></p>
                     <button type="button" class="rendering-reset" id="reset-rendering">Reset Rendering Defaults</button>
-                </div>
-
-                <!-- Pane: Gallery -->
-                <div class="settings-pane" id="settings-pane-gallery">
-                    <div class="setting-row">
-                        <span class="setting-label">Auto Slideshow (?slideshow)</span>
-                        <div class="toggle-switch" id="toggle-slideshow"><div class="toggle-knob"></div></div>
-                    </div>
-                    <div class="setting-row">
-                        <span class="setting-label">Interval (ms) (?interval=)</span>
-                        <input type="number" id="input-interval" value="3000" step="500"
-                            style="width: 80px; background: #222; color: #fff; border: 1px solid #444; padding: 5px; border-radius: 4px;">
-                    </div>
-                    <div class="setting-row">
-                        <span class="setting-label">Auto Fullscreen Viewer (?fullscreen)</span>
-                        <div class="toggle-switch" id="toggle-viewer-fs"><div class="toggle-knob"></div></div>
-                    </div>
-                    <div class="setting-row">
-                        <span class="setting-label">Direct Links (No iFrame)</span>
-                        <div class="toggle-switch" id="toggle-direct"><div class="toggle-knob"></div></div>
-                    </div>
                 </div>
 
                 <!-- ── Pane: AI Inspector ────────────────────────────────── -->
@@ -1789,36 +1830,56 @@
                         <div class="setting-category" style="margin-top:14px;">Response Generation</div>
                         <label class="setting-row" for="vlm-max-tokens">
                             <span class="setting-label">Max Generated Tokens</span>
-                            <input type="number" class="setting-input" id="vlm-max-tokens" min="1" max="32768" step="1" placeholder="Default">
+                            <input type="number" class="setting-input" id="vlm-max-tokens" aria-describedby="vlm-generation-defaults" min="1" max="32768" step="1" value="1024">
                         </label>
                         <label class="setting-row" for="vlm-temperature">
                             <span class="setting-label">Temperature</span>
-                            <input type="number" class="setting-input" id="vlm-temperature" min="0" max="2" step="any" placeholder="Default">
+                            <input type="number" class="setting-input" id="vlm-temperature" aria-describedby="vlm-generation-defaults" min="0" max="2" step="any" value="0">
                         </label>
-                        <p class="vlm-model-intro">Leave a field blank for the backend default. Lower temperature makes responses more predictable.</p>
+                        <p class="vlm-model-intro" id="vlm-generation-defaults">Clear a field to restore its default. Fields labeled Server default use the backend’s settings.</p>
                     </div>
 
                     <!-- Local model settings -->
                     <div id="vlm-local-settings">
                         <div class="setting-category" style="margin-top:14px;">Local Models</div>
+                        <label class="setting-row" for="vlm-compute-device">
+                            <span class="setting-label">Compute Device</span>
+                            <select class="setting-select" id="vlm-compute-device" aria-describedby="vlm-compute-note">
+                                <option value="auto">Auto</option>
+                                <option value="gpu">GPU (WebGPU)</option>
+                                <option value="cpu">CPU (WASM)</option>
+                            </select>
+                        </label>
+                        <p class="vlm-model-intro" id="vlm-compute-note">Applies to the next model download or load.</p>
                         <label class="setting-row" for="vlm-download-destination">
                             <span class="setting-label">Download Destination</span>
                             <select class="setting-select" id="vlm-download-destination">
-                                <option value="cache">Browser Cache</option>
+                                <option value="cache" selected>Browser Cache</option>
+                                <option value="folder">Local Folder</option>
                                 <option value="memory">Memory Only</option>
                             </select>
                         </label>
-                        <p class="vlm-model-intro" id="vlm-model-intro">Download a model below to keep its files across visits, then choose Load Model.</p>
-                        <div class="vlm-storage-actions">
-                            <button id="vlm-local-load-btn" type="button" class="vlm-model-btn primary">Load Model</button>
-                            <button id="vlm-local-unload-btn" type="button" class="vlm-model-btn" disabled>Unload Model</button>
+                        <div class="setting-row" id="vlm-local-folder-row" hidden>
+                            <span class="setting-note" id="vlm-local-folder-status" role="status">Choose a folder to save or load model files.</span>
+                            <button type="button" id="vlm-choose-folder" class="vlm-model-btn">Choose Folder</button>
                         </div>
-                        <p class="vlm-model-intro" id="vlm-local-memory-status" role="status">Load the selected model from browser storage.</p>
-                        <div class="vlm-model-search-wrap">
-                            <span class="vlm-voice-search-icon">&#128269;</span>
-                            <input type="text" id="vlm-model-filter" placeholder="Search models, size, or backend…"
-                                autocomplete="off" spellcheck="false" aria-label="Search local models">
-                            <button id="vlm-model-filter-clear" title="Clear" aria-label="Clear Search">&#10005;</button>
+                        <p class="vlm-model-intro" id="vlm-model-intro">Download a model below to keep its files across visits, then choose Load Model.</p>
+                        <div class="vlm-model-filters">
+                            <div class="vlm-model-search-wrap">
+                                <span class="vlm-voice-search-icon">&#128269;</span>
+                                <input type="text" id="vlm-model-filter" placeholder="Search models, size, or backend…"
+                                    autocomplete="off" spellcheck="false" aria-label="Search local models">
+                                <button id="vlm-model-filter-clear" title="Clear" aria-label="Clear Search">&#10005;</button>
+                            </div>
+                            <label class="vlm-model-sort" for="vlm-model-sort">Sort
+                                <select class="setting-select" id="vlm-model-sort">
+                                    <option value="downloaded">Downloaded, Then Size</option>
+                                    <option value="size-asc">Smallest First</option>
+                                    <option value="size-desc">Largest First</option>
+                                    <option value="name">Name (A–Z)</option>
+                                    <option value="recommended">Recommended First</option>
+                                </select>
+                            </label>
                         </div>
                         <div id="vlm-model-list" role="list" aria-live="polite"></div>
                         <!-- Hidden compat select — kept so existing code reading select-vlm-model.value still works -->
@@ -1830,6 +1891,8 @@
                             <option value="HuggingFaceTB/SmolVLM2-500M-Instruct"></option>
                             <option value="LiquidAI/LFM2.5-VL-450M-ONNX"></option>
                             <option value="LiquidAI/LFM2.5-VL-1.6B-ONNX"></option>
+                            <option value="LiquidAI/LFM2.5-VL-3B-ONNX"></option>
+                            <option value="onnx-community/gemma-4-E2B-it-ONNX"></option>
                         </select>
                         <div class="setting-row" id="vlm-model-note" style="display:none;margin-top:8px;">
                             <span class="setting-note">⚠ Model change takes effect immediately — current chat will reset.</span>
@@ -1837,7 +1900,7 @@
 
                         <div class="setting-category" style="margin-top:18px;">Model Storage</div>
                         <div class="vlm-storage">
-                            <div class="vlm-storage-bar" aria-hidden="true"><div class="vlm-storage-fill" id="vlm-storage-fill"></div></div>
+                            <progress class="vlm-progress" id="vlm-storage-progress" aria-label="Browser storage used" value="0"></progress>
                             <div class="vlm-storage-line" id="vlm-cache-total" role="status"></div>
                             <div id="vlm-cache-list" style="display:flex;flex-direction:column;gap:4px;"></div>
                             <div class="vlm-storage-actions">
@@ -1879,7 +1942,7 @@
                         </div>
                         <div class="setting-row">
                             <span class="setting-label">Model</span>
-                            <input type="text" class="setting-input" id="vlm-ollama-model" placeholder="gemma3">
+                            <input type="text" class="setting-input" id="vlm-ollama-model" placeholder="gemma4:e2b">
                         </div>
                         <div class="setting-row">
                             <span class="setting-label">Thinking</span>
@@ -1898,7 +1961,7 @@
                             <select class="setting-select" id="vlm-ollama-model-select"></select>
                         </div>
                         <div class="setting-row">
-                            <span class="setting-note" id="vlm-ollama-note">Requires Ollama running locally with a vision model (e.g. llava, bakllava).</span>
+                            <span class="setting-note" id="vlm-ollama-note">Requires Ollama running locally with a vision model such as Gemma 4.</span>
                         </div>
                         <div class="setting-row" style="gap:6px;flex-wrap:wrap">
                             <button id="vlm-ollama-ps-btn"
@@ -1966,7 +2029,7 @@
     </div>
     <!-- IFRAME OVERLAY FOR EXHIBITS -->
     <div class="iframe-container" id="iframe-container">
-        <button type="button" class="camera-key close-iframe" id="close-iframe"><span aria-hidden="true">&#8592;</span><span class="camera-key-label">Back To Camera</span></button>
+        <button type="button" class="camera-key close-iframe" id="close-iframe" aria-label="Back To Camera" title="Back To Camera"><i class="fas fa-arrow-left" aria-hidden="true"></i><span class="close-iframe-home" aria-hidden="true">🏠</span></button>
         <iframe src="" id="exhibit-iframe" allowfullscreen></iframe>
     </div>
 
@@ -2028,6 +2091,18 @@
             temperature: state.vlmTemperature,
         };
 
+        function syncGenerationInputs() {
+            const local = state.vlmType === 'local';
+            const maxTokens = document.getElementById('vlm-max-tokens');
+            const temperature = document.getElementById('vlm-temperature');
+            const defaultTokens = local ? '1024' : state.vlmType === 'api' ? '2048' : '';
+            const defaultTemperature = local ? '0' : '';
+            maxTokens.value = state.vlmMaxNewTokens || defaultTokens;
+            temperature.value = state.vlmTemperature || defaultTemperature;
+            maxTokens.placeholder = defaultTokens ? '' : 'Server default';
+            temperature.placeholder = defaultTemperature ? '' : 'Server default';
+        }
+
         function syncVLMSettings() {
             window.VLM_SETTINGS.enabled = state.vlmEnabled;
             window.VLM_SETTINGS.model = state.vlmModel;
@@ -2087,6 +2162,9 @@
         let raycaster, mouse;
         const cameraControls = new Map();
         const cameraCollections = ['astronomy', 'food', 'landscape', 'planes', 'wildlife'];
+        const cameraHomeEmojis = {
+            discover: '🧭', astronomy: '🌌', food: '🍱', landscape: '🏞️', planes: '✈️', wildlife: '🐿️', space: '🪐'
+        };
         let cameraCollection = -1, cameraZoom = 18, hoveredCameraControl = null;
         const cameraLens = { focalLength: 18 };
         const cameraPan = { x: 0.5, y: 0.5 };
@@ -2159,10 +2237,6 @@
             try { init3D(); } catch (e) { console.error('[init3D]', e); state.is3D = false; }
             setupEventListeners();
 
-
-
-            try { initSpaceIntro(); } catch (e) { console.error('[intro]', e); }
-
             // Also ensure fonts are ready
             document.fonts.ready.then(() => {
                 if (uiCtx) updateUI();
@@ -2170,6 +2244,7 @@
 
             // Apply initial mode
             switchMode(state.is3D);
+            try { initSpaceIntro(); } catch (e) { console.error('[intro]', e); }
             if (state.is3D && matchMedia('(max-width: 768px)').matches) showCameraPhoto(null, 'preview');
             const settingsParams = new URLSearchParams(location.search);
             if (settingsParams.get('settings') === 'ai') {
@@ -2374,6 +2449,8 @@
                 'HuggingFaceTB/SmolVLM2-500M-Instruct',
                 'LiquidAI/LFM2.5-VL-450M-ONNX',
                 'LiquidAI/LFM2.5-VL-1.6B-ONNX',
+                'LiquidAI/LFM2.5-VL-3B-ONNX',
+                'onnx-community/gemma-4-E2B-it-ONNX',
             ];
             if (savedVlmModel && _knownModels.includes(savedVlmModel)) {
                 state.vlmModel = savedVlmModel;
@@ -2429,8 +2506,7 @@
             document.getElementById('vlm-ollama-model').value = state.vlmOllamaModel;
             document.getElementById('vlm-ollama-think').value = state.vlmOllamaThink === null ? 'null' : String(state.vlmOllamaThink);
             document.getElementById('vlm-system-prompt').value = state.vlmSystemPrompt;
-            document.getElementById('vlm-max-tokens').value = state.vlmMaxNewTokens;
-            document.getElementById('vlm-temperature').value = state.vlmTemperature;
+            syncGenerationInputs();
 
             const _vlmOn = state.vlmEnabled;
             const _vlmApi = state.vlmType === 'api';
@@ -2470,79 +2546,158 @@
             window.VLM_MODELS = gallerySettings.store;
             document.body.classList.add('gallery-settings');
         }
+        function localFolderSelected() {
+            return document.getElementById('vlm-download-destination').value === 'folder';
+        }
+
+        function syncVLMDownloadDestination() {
+            const useFolder = localFolderSelected();
+            document.getElementById('vlm-local-folder-row').hidden = !useFolder;
+            const name = window.VLM_MODELS?.folderName;
+            document.getElementById('vlm-local-folder-status').textContent = name
+                ? `Selected folder: ${name}`
+                : 'Choose a folder to save or load model files.';
+            document.getElementById('vlm-model-intro').textContent = useFolder
+                ? 'Download weights to the selected folder. To reuse existing weights, choose your models folder or the Hugging Face repository folder. Reconnect the folder after a reload.'
+                : memoryOnlySelected()
+                    ? 'Choose Load Model to download it into memory for this tab. Unloading it or leaving this page releases it.'
+                    : 'Download a model into Browser Cache, then choose Load Model.';
+        }
+
+        async function chooseVLMFolder() {
+            try {
+                const directory = await window.showDirectoryPicker({ id: 'photography-models', mode: 'readwrite' });
+                const store = await vlmStore();
+                store.setFolder(directory);
+                const destination = document.getElementById('vlm-download-destination');
+                destination.value = 'folder';
+                destination.dispatchEvent(new Event('change'));
+                return true;
+            } catch (error) {
+                if (error.name === 'AbortError') return false;
+                const row = document.getElementById('vlm-local-folder-row');
+                row.hidden = false;
+                document.getElementById('vlm-local-folder-status').textContent = error.message || 'Could not open the models folder.';
+                return false;
+            }
+        }
+
         function memoryOnlySelected() {
             return document.getElementById('vlm-download-destination').value === 'memory';
         }
         let vlmSettingsManager;
         let vlmMemoryBusy = false;
+        let vlmMemoryMessage;
 
         async function vlmStore() {
             if (!vlmSettingsManager) {
-                const { VLMManager } = await import('./vlm/VLMManager.js?v=12');
+                const { VLMManager } = await import('./vlm/VLMManager.js?v=22');
                 if (!vlmSettingsManager) {
                     vlmSettingsManager = gallerySettings?.manager ?? VLMManager.getInstance();
                     vlmSettingsManager.on('stats', () => syncVLMMemoryControls());
-                    vlmSettingsManager.on('error', ({ message }) => syncVLMMemoryControls(message || 'Model load failed.'));
+                    vlmSettingsManager.on('load-cancelled', ({ modelId }) => {
+                        vlmMemoryMessage = { modelId, text: 'Model load cancelled.' };
+                        syncVLMMemoryControls();
+                    });
+                    vlmSettingsManager.on('error', ({ message }) => {
+                        vlmMemoryMessage = { modelId: vlmSettingsManager.stats.modelId, text: message || 'Model load failed.' };
+                        syncVLMMemoryControls();
+                    });
                     syncVLMMemoryControls();
                 }
             }
             return window.VLM_MODELS;
         }
 
-        function syncVLMMemoryControls(message) {
-            if (!vlmSettingsManager || state.vlmType !== 'local') return;
-            const { loaded, modelId, backend, memoryOnly, downloadPercent } = vlmSettingsManager.stats;
-            const resident = backend === 'local' && loaded;
-            const loading = vlmSettingsManager.isLoading;
-            const load = document.getElementById('vlm-local-load-btn');
-            const unload = document.getElementById('vlm-local-unload-btn');
-            load.disabled = vlmMemoryBusy || loading || (resident && modelId === state.vlmModel);
-            unload.textContent = loading && memoryOnly ? 'Cancel Load' : 'Unload Model';
-            unload.disabled = !(loading && memoryOnly) && (vlmMemoryBusy || !resident);
-            document.getElementById('vlm-local-memory-status').textContent = message
-                || (loading && downloadPercent != null ? `Downloading to memory… ${downloadPercent}%`
-                    : loading ? 'Loading model into memory…'
-                    : resident ? `${modelId === state.vlmModel ? 'Selected model' : modelId} loaded into memory.`
-                    : 'No model loaded in this tab.');
+        function syncVLMMemoryControls() {
+            const stats = vlmSettingsManager?.stats ?? {};
+            const loading = state.vlmType === 'local' && !!vlmSettingsManager?.isLoading;
+            const busy = vlmMemoryBusy || loading;
+            for (const card of document.querySelectorAll('#vlm-model-list .vlm-model-item')) {
+                const modelId = card.dataset.id;
+                const current = stats.backend === 'local' && stats.modelId === modelId;
+                const resident = current && stats.loaded;
+                const starting = current && loading;
+                const downloading = starting && stats.downloadPercent != null;
+                const message = vlmMemoryMessage?.modelId === modelId ? vlmMemoryMessage.text : '';
+                const button = card.querySelector('[data-role="model-memory-action"]');
+                const action = resident ? 'unload' : starting ? 'cancel-load' : button.dataset.loadAction;
+                const label = { unload: 'Unload Model', 'cancel-load': 'Cancel Load', 'load-memory': 'Load in Memory', load: 'Load Model' }[action];
+                button.dataset.action = action;
+                button.disabled = action === 'unload' ? busy : action !== 'cancel-load' && (busy || button.dataset.canLoad !== 'true');
+                button.classList.toggle('primary', button.dataset.canLoad === 'true' && (action === 'load' || action === 'load-memory'));
+                if (button.textContent !== label) button.textContent = label;
+
+                const deleteFolder = card.querySelector('[data-action="delete-folder"]');
+                if (deleteFolder && deleteFolder.textContent !== 'Deleting…') deleteFolder.disabled = starting && stats.localFolder;
+
+                const memoryState = card.querySelector('[data-role="memory-state"]');
+                memoryState.hidden = !starting && !resident && !message;
+                if (memoryState.hidden) continue;
+                const bar = memoryState.querySelector('progress');
+                bar.hidden = !starting;
+                bar.setAttribute('aria-label', downloading ? 'Model download progress' : 'Model loading progress');
+                if (downloading && stats.downloadTotal) bar.value = stats.downloadLoaded / stats.downloadTotal;
+                else if (!downloading && starting && stats.loadProgress?.percent != null) bar.value = stats.loadProgress.percent / 100;
+                else bar.removeAttribute('value');
+
+                const status = memoryState.querySelector('[role="status"]');
+                const name = window.VLM_MODELS?.get(modelId)?.name ?? modelId;
+                const text = downloading ? vlmDownloadLabel(stats.downloadLoaded, stats.downloadTotal, stats.downloadBytesPerSecond)
+                    : starting ? (stats.loadProgress?.message || 'Loading model into memory…')
+                    : resident ? `${name} loaded into memory.` : message;
+                if (status.textContent !== text) status.textContent = text;
+            }
         }
 
-        async function changeVLMLocalMemory(load) {
-            if (!load && vlmSettingsManager?.cancelMemoryLoad()) return;
-            if (vlmMemoryBusy) return;
+        async function changeVLMLocalMemory(load, modelId, forceMemory = false) {
+            if (vlmMemoryBusy || vlmSettingsManager?.isLoading) return;
             vlmMemoryBusy = true;
+            vlmMemoryMessage = null;
             syncVLMMemoryControls();
             let message;
             try {
                 const store = await vlmStore();
                 if (load) {
-                    const modelId = state.vlmModel;
-                    const memoryOnly = memoryOnlySelected();
+                    const localFolder = !forceMemory && localFolderSelected();
+                    const memoryOnly = forceMemory || memoryOnlySelected();
                     if (memoryOnly) {
-                        const fit = await store.fit(modelId, { memoryOnly });
+                        const fit = await store.fit(modelId);
                         if (fit.level === 'warn' && !window.confirm(fit.reasons.join(' ') + ' Download into memory?')) return;
                     }
-                    if (!memoryOnly && await store.status(modelId) !== 'downloaded') {
+                    if (!memoryOnly && await store.status(modelId, { localFolder }) !== 'downloaded') {
                         message = 'Download the selected model below before loading it.';
-                    } else if (state.vlmType === 'local' && modelId === state.vlmModel) {
-                        const started = await vlmSettingsManager.load(modelId, { memoryOnly });
-                        if (!started && !memoryOnly) message = 'Could not start the selected model.';
+                    } else if (state.vlmType === 'local') {
+                        selectVLMModel(modelId);
+                        const started = await vlmSettingsManager.load(modelId, { memoryOnly, localFolder });
+                        if (!started && !memoryOnly && vlmMemoryMessage?.modelId !== modelId) message = 'Could not start the selected model.';
                     }
                 } else {
-                    const temporary = vlmSettingsManager.stats.memoryOnly;
+                    const { memoryOnly, localFolder } = vlmSettingsManager.stats;
                     message = vlmSettingsManager.release()
-                        ? (temporary ? 'Memory-only model released.' : 'Model unloaded. Its files are still in browser storage.')
+                        ? (memoryOnly ? 'Memory-only model released.' : localFolder ? 'Model unloaded. Its files are still in the local folder.' : 'Model unloaded. Its files are still in browser storage.')
                         : 'The model is busy or already out of memory.';
                 }
             } catch (error) {
                 message = error.message || 'Could not change model memory.';
             } finally {
                 vlmMemoryBusy = false;
-                syncVLMMemoryControls(message);
+                if (message) vlmMemoryMessage = { modelId, text: message };
+                syncVLMMemoryControls();
             }
         }
 
         function vlmBytes(bytes) {
             return window.VLM_MODELS ? window.VLM_MODELS.formatBytes(bytes) : `${Math.round(bytes / 1e6)} MB`;
+        }
+
+        function vlmDownloadLabel(loaded, total, bytesPerSecond, copying = false) {
+            const verb = copying ? 'Copying' : 'Downloading';
+            if (!total) return loaded ? `${verb}… ${vlmBytes(loaded)}` : copying ? 'Preparing copy…' : 'Preparing download…';
+            const percent = Math.min(100, Math.floor(loaded / total * 100));
+            const speed = bytesPerSecond > 0 ? ` · ${bytesPerSecond < 1e6 ? `${(bytesPerSecond / 1000).toFixed(1)} KB` : vlmBytes(bytesPerSecond)}/s` : '';
+            const remaining = window.VLM_MODELS?.downloadTimeRemaining?.(loaded, total, bytesPerSecond);
+            return `${verb}… ${vlmBytes(loaded)} of ${vlmBytes(total)} · ${percent}%${speed}${remaining ? ` · About ${remaining}` : ''}`;
         }
 
         function vlmEscape(text) {
@@ -2595,11 +2750,21 @@
                 try {
                     const store = await vlmStore();
                     const [inspected, storage, deviceClass] = await Promise.all([store.inspectAll(), store.storage(), store.deviceClass()]);
-                    vlmUI.rows = new Map(inspected.models.map(row => [row.modelId, row]));
-                    vlmUI.others = inspected.others;
+                    const cached = new Map(inspected.models.map(row => [row.modelId, row]));
+                    vlmUI.cacheModelBytes = [...cached.values()].reduce((sum, row) => sum + row.cachedBytes, 0);
+                    vlmUI.rows = localFolderSelected()
+                        ? new Map((await store.inspectFolder()).map(row => [row.modelId, row])) : cached;
+                    const catalogIds = new Set(store.catalog.map(model => model.id));
+                    vlmUI.others = [...new Map(inspected.others.filter(row => !catalogIds.has(row.modelId))
+                        .map(row => [row.modelId, row])).values()];
                     vlmUI.storage = storage;
                     vlmUI.deviceClass = deviceClass;
-                } catch (_) { /* keep the last known state on screen */ }
+                } catch (error) {
+                    if (localFolderSelected()) {
+                        vlmUI.rows.clear();
+                        document.getElementById('vlm-local-folder-status').textContent = error.message || 'Could not read the selected folder.';
+                    }
+                }
             })();
             await vlmUI.refreshing;
             vlmUI.refreshing = null;
@@ -2614,20 +2779,23 @@
         function renderVLMStorage() {
             const totalEl = document.getElementById('vlm-cache-total');
             const listEl  = document.getElementById('vlm-cache-list');
-            const fillEl  = document.getElementById('vlm-storage-fill');
+            const storageProgress = document.getElementById('vlm-storage-progress');
             if (!totalEl || !listEl) return;
             if (!('caches' in window)) {
                 totalEl.textContent = 'Browser storage (Cache API) is unavailable here, so local models cannot be saved.';
                 listEl.innerHTML = '';
                 return;
             }
-            const modelBytes = [...vlmUI.rows.values(), ...vlmUI.others].reduce((sum, row) => sum + (row.cachedBytes || 0), 0);
-            const { usage = null, quota = null, persisted = null } = vlmUI.storage ?? {};
-            const parts = [modelBytes ? `<strong>${vlmBytes(modelBytes)}</strong> of models stored` : '<strong>No models stored</strong>'];
-            if (usage != null && quota) parts.push(`${vlmBytes(usage)} used of ${vlmBytes(quota)} available to this site`);
+            const modelBytes = (vlmUI.cacheModelBytes ?? 0) + vlmUI.others.reduce((sum, row) => sum + row.cachedBytes, 0);
+            const { usage = null, quota = null, free = null, persisted = null } = vlmUI.storage ?? {};
+            const parts = [modelBytes ? `<strong>${vlmBytes(modelBytes)}</strong> of models in Browser Cache` : '<strong>No models in Browser Cache</strong>'];
+            if (free != null) parts.push(`About ${vlmBytes(free)} reported free by the browser`);
             if (modelBytes) parts.push(persisted ? 'protected from automatic cleanup' : 'the browser may clear models when space runs low');
             totalEl.innerHTML = parts.join(' · ');
-            if (fillEl) fillEl.style.width = usage != null && quota ? `${Math.min(100, Math.max(usage ? 1 : 0, usage / quota * 100)).toFixed(1)}%` : '0%';
+            if (storageProgress) {
+                storageProgress.hidden = usage == null || !quota;
+                storageProgress.value = quota ? usage / quota : 0;
+            }
 
             listEl.innerHTML = '';
             for (const other of vlmUI.others) {
@@ -2688,18 +2856,36 @@
             syncVLMSettings();
         }
 
-        // The single state-dependent block of a row: what is on disk and the one thing to do next.
-        function vlmRowState(model, row, selected) {
+        function renderDownloadDiagnostics(details, open) {
+            if (!details) return '';
+            const bytes = (label, size) => Number.isFinite(size) ? `${label}: ${vlmBytes(size)}` : '';
+            const lines = [
+                details.stage && `Stage: ${details.stage}`,
+                details.file && `File: ${details.file}`,
+                bytes('File size', details.expected), bytes('File bytes transferred', details.received),
+                bytes('Download bytes already saved', details.loaded), bytes('Download total', details.total),
+                bytes('Additional bytes needed', details.remaining),
+                bytes('Browser-reported quota', details.quota), bytes('Browser-reported usage', details.usage),
+                bytes('Browser-reported free', details.free),
+                details.missing?.length && `Missing files: ${details.missing.join(', ')}`,
+                details.errorName && `${details.errorName}: ${details.browserMessage ?? ''}`,
+            ].filter(Boolean);
+            return `<details class="vlm-download-diagnostics"${open ? ' open' : ''}><summary>Download Details</summary><ul>${lines.map(line => `<li>${vlmEscape(line)}</li>`).join('')}</ul></details>`;
+        }
+
+        // Status and download actions for each card.
+        function vlmRowState(model, row, selected, diagnosticsOpen) {
             if (model.unavailable) return `<span class="vlm-model-status">${vlmEscape(model.unavailable)}</span>`;
             if (!row) return '<span class="vlm-model-status">Checking…</span>';
 
             if (row.state === 'downloading') {
-                const { loaded = 0, total = 0 } = row.progress ?? {};
-                const pct = total ? Math.min(100, Math.floor(loaded / total * 100)) : 0;
-                const label = total ? `${vlmBytes(loaded)} of ${vlmBytes(total)} · ${pct}%` : 'Starting download…';
-                return `<div class="vlm-model-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Downloading ${vlmEscape(model.name)}"><div class="vlm-model-progress-fill" style="width:${pct}%"></div></div>
-                    <span class="vlm-model-status" data-role="progress-label">${label}</span>
-                    <div class="vlm-model-actions"><button type="button" class="vlm-model-btn" data-action="cancel">Cancel</button></div>`;
+                const { loaded = 0, total = 0, bytesPerSecond, copying } = row.progress ?? {};
+                return `<progress class="vlm-progress vlm-model-progress" data-role="download-progress" ${total ? `value="${loaded / total}"` : ''} aria-label="${copying ? 'Copying' : 'Downloading'} ${vlmEscape(model.name)}"></progress>
+                    <span class="vlm-model-status" data-role="progress-label">${vlmDownloadLabel(loaded, total, bytesPerSecond, copying)}</span>
+                    <div class="vlm-model-actions">
+                        <button type="button" class="vlm-model-btn" data-action="pause">Pause</button>
+                        <button type="button" class="vlm-model-btn" data-action="cancel">${copying ? 'Cancel Copy' : 'Cancel Download'}</button>
+                    </div>`;
             }
 
             if (memoryOnlySelected()) {
@@ -2707,10 +2893,21 @@
                     : '<button type="button" class="vlm-model-btn" data-action="use">Use This Model</button>';
             }
 
+            const localFolder = localFolderSelected();
+            if (localFolder && !window.VLM_MODELS.folderName) {
+                return '<span class="vlm-model-status">Choose a folder to download or load this model.</span>';
+            }
+
             if (row.state === 'downloaded') {
-                const use = selected ? '' : '<button type="button" class="vlm-model-btn primary" data-action="use">Use This Model</button>';
-                return `<span class="vlm-model-status ok">Downloaded · ${vlmBytes(row.cachedBytes)}${selected ? ' · Selected' : ''}</span>
-                    <div class="vlm-model-actions">${use}<button type="button" class="vlm-model-btn danger" data-action="delete">Delete</button></div>`;
+                const canPick = typeof window.showDirectoryPicker === 'function';
+                const copy = localFolder
+                    ? '<button type="button" class="vlm-model-btn" data-action="copy-to-cache">Copy to Browser Cache</button>'
+                    : canPick ? '<button type="button" class="vlm-model-btn" data-action="copy-to-folder">Copy to Local Folder</button>' : '';
+                const remove = localFolder
+                    ? '<button type="button" class="vlm-model-btn danger" data-action="delete-folder">Delete Local Files</button>'
+                    : '<button type="button" class="vlm-model-btn danger" data-action="delete">Delete</button>';
+                return `<span class="vlm-model-status ok">${localFolder ? 'In local folder' : 'Downloaded'} · ${vlmBytes(row.cachedBytes)}${selected ? ' · Selected' : ''}</span>
+                    <div class="vlm-model-actions">${copy}${remove}</div>`;
             }
 
             const warning = vlmUI.confirm.get(model.id);
@@ -2723,11 +2920,22 @@
 
             const size = row.estimate || model.bytes;
             let status = `<span class="vlm-model-status">${selected ? 'Selected. Download this model to use it.' : 'Not downloaded'}</span>`;
-            if (row.message) status = `<span class="vlm-model-status error">${vlmEscape(row.message)}</span>`;
+            if (row.paused) status = `<span class="vlm-model-status">${row.copying ? 'Copy' : 'Download'} paused · ${vlmBytes(row.cachedBytes)} saved</span>`;
+            else if (row.cancelled) status = '<span class="vlm-model-status">Transfer cancelled</span>';
+            else if (row.message) status = `<span class="vlm-model-status error">${vlmEscape(row.message)}</span>`;
             else if (row.partial) status = `<span class="vlm-model-status">Download incomplete · ${vlmBytes(row.cachedBytes)} saved</span>`;
             const remaining = row.partial ? Math.max(0, size - row.cachedBytes) : size;
-            const discard = row.partial ? '<button type="button" class="vlm-model-btn danger" data-action="delete">Delete</button>' : '';
-            return `${status}<div class="vlm-model-actions"><button type="button" class="vlm-model-btn primary" data-action="download">${row.partial ? 'Resume Download' : 'Download'}<span class="vlm-model-btn-size">${vlmBytes(remaining)}</span></button>${discard}</div>`;
+            const discard = !row.partial ? '' : localFolder
+                ? '<button type="button" class="vlm-model-btn danger" data-action="delete-folder">Delete Local Files</button>'
+                : '<button type="button" class="vlm-model-btn danger" data-action="delete">Delete</button>';
+            const folderFallback = row.storageBlocked && !localFolder && typeof window.showDirectoryPicker === 'function'
+                ? '<button type="button" class="vlm-model-btn" data-action="choose-folder">Use Local Folder</button>' : '';
+            const cancel = !row.cancelled && (row.paused || row.partial)
+                ? `<button type="button" class="vlm-model-btn" data-action="cancel">${row.copying ? 'Cancel Copy' : 'Cancel Download'}</button>` : '';
+            const resumeCopy = row.paused && row.copying;
+            const action = resumeCopy ? (localFolder ? 'copy-to-folder' : 'copy-to-cache') : 'download';
+            const label = resumeCopy ? 'Resume Copy' : !row.cancelled && (row.paused || row.partial) ? 'Resume Download' : 'Download';
+            return `${status}<div class="vlm-model-actions"><button type="button" class="vlm-model-btn primary" data-action="${action}">${label}<span class="vlm-model-btn-size">${vlmBytes(remaining)}</span></button>${cancel}${discard}${folderFallback}</div>${renderDownloadDiagnostics(row.diagnostics, diagnosticsOpen)}`;
         }
 
         function renderVLMModelList(filter) {
@@ -2746,11 +2954,24 @@
             }
 
             const recommended = vlmRecommendedId();
-            const models = window.VLM_MODELS.catalog.map(model => {
+            const catalog = new Map(window.VLM_MODELS.catalog.map(model => [model.id, model]));
+            const models = [...catalog.values()].map(model => {
                 const row = vlmUI.rows.get(model.id);
                 const tags = [...(model.id === recommended ? ['recommended'] : []), ...(model.tags || [])];
-                return { model, row, tags, size: vlmBytes(row?.estimate || model.bytes) };
-            }).sort((a, b) => (b.model.id === recommended) - (a.model.id === recommended));
+                const bytes = row?.estimate || model.bytes;
+                return { model, row, tags, bytes, size: vlmBytes(bytes) };
+            });
+            const byName = (a, b) => a.model.name.localeCompare(b.model.name, undefined, { numeric: true });
+            const bySize = (a, b) => a.bytes - b.bytes || byName(a, b);
+            const sort = document.getElementById('vlm-model-sort').value;
+            const compare = {
+                downloaded: (a, b) => Number(b.row?.state === 'downloaded') - Number(a.row?.state === 'downloaded') || bySize(a, b),
+                'size-asc': bySize,
+                'size-desc': (a, b) => b.bytes - a.bytes || byName(a, b),
+                name: byName,
+                recommended: (a, b) => Number(b.model.id === recommended) - Number(a.model.id === recommended) || bySize(a, b),
+            };
+            models.sort(compare[sort] ?? compare.downloaded);
 
             const filtered = q ? models.filter(({ model, tags, size }) =>
                 [model.name, model.id, size, model.backend, model.note, ...tags].some(text => text.toLowerCase().includes(q))
@@ -2761,8 +2982,15 @@
                 return;
             }
 
+            const openDiagnostics = new Set([...list.querySelectorAll('.vlm-download-diagnostics[open]')]
+                .map(details => details.closest('.vlm-model-item').dataset.id));
             list.innerHTML = filtered.map(({ model, row, tags, size }) => {
                 const sel = model.id === state.vlmModel;
+                const canLoad = !model.unavailable && !!row && row.state !== 'downloading'
+                    && (memoryOnlySelected() || row.state === 'downloaded');
+                const offerMemory = !memoryOnlySelected() && !!row?.storageBlocked && row.state === 'not-downloaded';
+                const loadAction = offerMemory ? 'load-memory' : 'load';
+                const source = `https://huggingface.co/${model.id.split('/').map(encodeURIComponent).join('/')}`;
                 const tagHtml = tags.map(t => `<span class="vlm-model-tag ${t}">${t}</span>`).join('');
                 const classes = ['vlm-model-item', sel ? 'selected' : '', model.unavailable ? 'unavailable' : ''].filter(Boolean).join(' ');
                 return `<div class="${classes}" data-id="${model.id}" data-state="${model.unavailable ? 'unavailable' : (row?.state ?? 'checking')}" role="listitem">
@@ -2771,10 +2999,17 @@
                         <div class="vlm-model-item-size">${_hl(size, q)}</div>
                     </div>
                     <div class="vlm-model-item-meta">${_hl(model.backend, q)} · ${_hl(model.note, q)}</div>
-                    <div class="vlm-model-item-id">${_hl(model.id, q)}</div>
-                    <div class="vlm-model-state">${vlmRowState(model, row, sel)}</div>
+                    <div class="vlm-model-item-id"><a href="${source}" target="_blank" rel="noopener" title="Open Original Hugging Face Repository">${_hl(model.id, q)}</a></div>
+                    <div class="vlm-model-state">${vlmRowState(model, row, sel, openDiagnostics.has(model.id))}
+                        <button type="button" class="vlm-model-btn${canLoad || offerMemory ? ' primary' : ''}" data-role="model-memory-action" data-load-action="${loadAction}" data-action="${loadAction}" data-can-load="${canLoad || offerMemory}" disabled>${offerMemory ? 'Load in Memory' : 'Load Model'}</button>
+                    </div>
+                    <div class="vlm-model-state" data-role="memory-state" hidden>
+                        <progress class="vlm-progress vlm-model-progress" hidden aria-label="Model loading progress"></progress>
+                        <span class="vlm-model-status" role="status"></span>
+                    </div>
                 </div>`;
             }).join('');
+            syncVLMMemoryControls();
 
             // One delegated listener: buttons act on their model, anywhere else on a row selects it.
             if (!list.dataset.bound) {
@@ -2784,13 +3019,38 @@
                     if (!item || item.classList.contains('unavailable')) return;
                     const button = event.target.closest('button[data-action]');
                     if (button) { vlmModelAction(button.dataset.action, item.dataset.id, button); return; }
-                    if (event.target.closest('button')) return;
+                    if (event.target.closest('button, a, details')) return;
                     selectVLMModel(item.dataset.id);
                 });
             }
         }
 
+        function runVLMTransfer(store, modelId, options) {
+            vlmMemoryMessage = null;
+            return store.download(modelId, options).catch(error => {
+                if (error.name === 'AbortError' || error.details) return;
+                vlmMemoryMessage = { modelId, text: error.message };
+                syncVLMMemoryControls();
+            }).finally(refreshVLMModels);
+        }
+
         async function vlmModelAction(action, modelId, button) {
+            if (action === 'load' || action === 'load-memory') return changeVLMLocalMemory(true, modelId, action === 'load-memory');
+            if (action === 'unload') return changeVLMLocalMemory(false, modelId);
+            if (action === 'cancel-load') return vlmSettingsManager?.cancelLoad(modelId);
+            if (action === 'choose-folder') return chooseVLMFolder();
+            if (action === 'copy-to-folder' || action === 'copy-to-cache') {
+                if (!window.VLM_MODELS?.folderName && !await chooseVLMFolder()) return;
+                const toFolder = action === 'copy-to-folder';
+                const destination = document.getElementById('vlm-download-destination');
+                const mode = toFolder ? 'folder' : 'cache';
+                if (destination.value !== mode) {
+                    destination.value = mode;
+                    destination.dispatchEvent(new Event('change'));
+                }
+                return runVLMTransfer(await vlmStore(), modelId, { localFolder: toFolder, copyFrom: toFolder ? 'cache' : 'folder' });
+            }
+            const localFolder = localFolderSelected();
             const store = await vlmStore();
             if (action === 'download') {
                 // Warn before a download that is likely too big for this device.
@@ -2804,13 +3064,29 @@
             }
             if (action === 'download-confirmed') {
                 vlmUI.confirm.delete(modelId);
-                // Progress, completion and failure all come back as 'vlm-model-state' events.
-                store.download(modelId).catch(() => {});
+                return runVLMTransfer(store, modelId, { localFolder });
             } else if (action === 'dismiss') {
                 vlmUI.confirm.delete(modelId);
                 renderVLMModelList(vlmFilterValue());
-            } else if (action === 'cancel') {
-                store.cancel(modelId);
+            } else if (action === 'pause' || action === 'cancel') {
+                if (button) button.disabled = true;
+                await store[action](modelId, { localFolder });
+                await refreshVLMModels();
+            } else if (action === 'delete-folder') {
+                const stats = vlmSettingsManager?.stats;
+                if (stats?.modelId === modelId && stats.localFolder && vlmSettingsManager.isLoading) return;
+                const model = store.get(modelId);
+                if (!window.confirm(`Delete ${model.name} files from “${store.folderName}”? This removes the local files from disk.`)) return;
+                button.disabled = true;
+                button.textContent = 'Deleting…';
+                vlmMemoryMessage = null;
+                try {
+                    await store.removeFolder(modelId);
+                } catch (error) {
+                    vlmMemoryMessage = { modelId, text: error.message || 'Could not delete local model files.' };
+                } finally {
+                    await refreshVLMModels();
+                }
             } else if (action === 'delete') {
                 if (button) { button.disabled = true; button.textContent = 'Deleting…'; }
                 await store.remove(modelId);
@@ -2821,20 +3097,20 @@
 
         // Model store events: move the progress bar in place, redraw on every other change.
         function onVLMModelState(detail) {
+            if (!!detail.localFolder !== localFolderSelected()) return;
             const row = vlmUI.rows.get(detail.modelId);
             if (detail.state === 'downloading' && row) {
                 const started = row.state !== 'downloading';
                 row.state = 'downloading';
                 row.message = null;
-                row.progress = { loaded: detail.loaded ?? 0, total: detail.total ?? 0 };
+                row.progress = { loaded: detail.loaded ?? 0, total: detail.total ?? 0, bytesPerSecond: detail.bytesPerSecond, copying: detail.copying };
                 const item = document.querySelector(`#vlm-model-list .vlm-model-item[data-id="${CSS.escape(detail.modelId)}"]`);
-                const bar = item?.querySelector('.vlm-model-progress');
+                const bar = item?.querySelector('[data-role="download-progress"]');
                 if (started || !bar) { renderVLMModelList(vlmFilterValue()); return; }
-                const { loaded, total } = row.progress;
-                const pct = total ? Math.min(100, Math.floor(loaded / total * 100)) : 0;
-                bar.setAttribute('aria-valuenow', pct);
-                bar.firstElementChild.style.width = `${pct}%`;
-                item.querySelector('[data-role="progress-label"]').textContent = total ? `${vlmBytes(loaded)} of ${vlmBytes(total)} · ${pct}%` : 'Starting download…';
+                const { loaded, total, bytesPerSecond, copying } = row.progress;
+                if (total) bar.value = loaded / total;
+                else bar.removeAttribute('value');
+                item.querySelector('[data-role="progress-label"]').textContent = vlmDownloadLabel(loaded, total, bytesPerSecond, copying);
             } else if (detail.state === 'downloaded' || detail.state === 'not-downloaded' || detail.state === 'downloading') {
                 refreshVLMModels();
             }
@@ -2881,6 +3157,13 @@
 
             // Model search input
             const _mfInput = document.getElementById('vlm-model-filter');
+            const modelSort = document.getElementById('vlm-model-sort');
+            const savedSort = localStorage.getItem('vlmModelSort');
+            if ([...modelSort.options].some(option => option.value === savedSort)) modelSort.value = savedSort;
+            modelSort.addEventListener('change', () => {
+                localStorage.setItem('vlmModelSort', modelSort.value);
+                renderVLMModelList(vlmFilterValue());
+            });
             const _mfClear = document.getElementById('vlm-model-filter-clear');
             _mfInput?.addEventListener('input', (e) => renderVLMModelList(e.target.value));
             _mfClear?.addEventListener('click', () => {
@@ -2938,10 +3221,13 @@
             // Close Iframe Logic
             els.iframe.addEventListener('load', () => {
                 const closeButton = document.getElementById('close-iframe');
-                closeButton.querySelector('.camera-key-label').textContent = !els.welcome.classList.contains('hidden')
+                const closeLabel = !els.welcome.classList.contains('hidden')
                     ? 'Back To Welcome' : state.is3D ? 'Back To Camera' : 'Back To Photos';
+                closeButton.classList.toggle('returns-to-2d', closeLabel === 'Back To Photos');
+                closeButton.title = closeLabel;
+                closeButton.setAttribute('aria-label', closeLabel);
                 try {
-                    closeButton.hidden = Boolean(els.iframe.contentDocument?.getElementById('portfolio-return'));
+                    closeButton.hidden = Boolean(els.iframe.contentDocument?.querySelector('#portfolio-return:not([hidden])'));
                 } catch {
                     closeButton.hidden = false;
                 }
@@ -2966,6 +3252,10 @@
                 btnControlsToggle.title = menuLabel;
             };
             const closeControls = () => setControls(false);
+            document.getElementById('btn-replay-splash').addEventListener('click', () => {
+                closeControls();
+                initSpaceIntro(true);
+            });
             closeControls();
             homeControls.addEventListener('click', (event) => {
                 const plainClick = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
@@ -3084,30 +3374,54 @@
                 document.getElementById(id).addEventListener('change', (event) => {
                     const input = event.currentTarget;
                     if (!input.reportValidity()) {
-                        input.value = state[key];
+                        syncGenerationInputs();
                         return;
                     }
                     state[key] = input.value;
                     if (input.value === '') localStorage.removeItem(key);
                     else localStorage.setItem(key, input.value);
-                    window.VLM_SETTINGS[setting] = input.value;
+                    window.VLM_SETTINGS[setting] = state[key];
                     els.iframe.contentWindow?.postMessage({
                         type: 'vlm-generation-settings',
-                        settings: { [setting]: input.value },
+                        settings: { [setting]: state[key] },
                     }, location.origin);
+                    if (state[key] === '') syncGenerationInputs();
                 });
             }
 
-            document.getElementById('vlm-download-destination').addEventListener('change', () => {
+            const computeDevice = document.getElementById('vlm-compute-device');
+            const savedDevice = localStorage.getItem('vlmComputeDevice');
+            if (savedDevice === 'gpu' || savedDevice === 'cpu') computeDevice.value = savedDevice;
+            computeDevice.addEventListener('change', async () => {
+                const store = await vlmStore();
+                store.setDevicePreference(computeDevice.value);
                 vlmUI.confirm.clear();
-                document.getElementById('vlm-model-intro').textContent = memoryOnlySelected()
-                    ? 'Select a model, then choose Load Model to download it into memory. Unloading it or leaving this page releases it.'
-                    : 'Download a model below to keep its files across visits, then choose Load Model.';
-                renderVLMModelList(vlmFilterValue());
-                syncVLMMemoryControls();
+                const note = document.getElementById('vlm-compute-note');
+                try {
+                    await store.validateDevice();
+                    note.textContent = 'Applies to the next model download or load. Unload the current model to switch devices now.';
+                } catch (error) {
+                    note.textContent = error.message;
+                }
+                refreshVLMModels();
             });
-            document.getElementById('vlm-local-load-btn').addEventListener('click', () => changeVLMLocalMemory(true));
-            document.getElementById('vlm-local-unload-btn').addEventListener('click', () => changeVLMLocalMemory(false));
+
+            const downloadDestination = document.getElementById('vlm-download-destination');
+            const folderOption = downloadDestination.querySelector('[value="folder"]');
+            folderOption.disabled = typeof window.showDirectoryPicker !== 'function';
+            const savedDestination = localStorage.getItem('vlmDownloadDestination');
+            if (savedDestination === 'cache' || savedDestination === 'memory' || (savedDestination === 'folder' && !folderOption.disabled)) {
+                downloadDestination.value = savedDestination;
+            }
+            syncVLMDownloadDestination();
+            downloadDestination.addEventListener('change', () => {
+                localStorage.setItem('vlmDownloadDestination', downloadDestination.value);
+                vlmUI.confirm.clear();
+                vlmUI.rows.clear();
+                syncVLMDownloadDestination();
+                refreshVLMModels();
+            });
+            document.getElementById('vlm-choose-folder').addEventListener('click', () => chooseVLMFolder());
 
             // VLM Enable Toggle
             setupToggle(document.getElementById('toggle-vlm'), (val) => {
@@ -3129,6 +3443,7 @@
             document.getElementById('select-vlm-backend').addEventListener('change', (e) => {
                 state.vlmType = e.target.value;
                 localStorage.setItem('vlmType', state.vlmType);
+                syncGenerationInputs();
                 const isApi = state.vlmType === 'api';
                 const isOllama = state.vlmType === 'ollama';
                 syncVLMMemoryControls();
@@ -3184,7 +3499,7 @@
                 localStorage.setItem('vlmOllamaEndpoint', state.vlmOllamaEndpoint);
                 // Reset model list when endpoint changes
                 document.getElementById('vlm-ollama-model-row').style.display = 'none';
-                document.getElementById('vlm-ollama-note').textContent = 'Requires Ollama running locally with a vision model (e.g. llava, bakllava).';
+                document.getElementById('vlm-ollama-note').textContent = 'Requires Ollama running locally with a vision model such as Gemma 4.';
                 syncVLMSettings();
             });
             document.getElementById('vlm-ollama-model').addEventListener('change', (e) => {
@@ -3347,34 +3662,27 @@
                     const res = await fetch(`${endpoint}/api/tags`);
                     if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
                     const data = await res.json();
-                    // Show all installed models; highlight vision-capable ones
-                    const allModels = (data.models ?? []).map(m => m.name);
-                    const visionNames = new Set(
-                        (data.models ?? [])
-                            .filter(m => {
-                                const fam = m.details?.families ?? [];
-                                const name = (m.name ?? '').toLowerCase();
-                                return fam.includes('clip') || fam.includes('vision') ||
-                                    name.includes('llava') || name.includes('bakllava') ||
-                                    name.includes('vision') || name.includes('minicpm') ||
-                                    name.includes('gemma3') || name.includes('moondream');
-                            })
-                            .map(m => m.name)
-                    );
+                    const installedModels = new Map();
+                    for (const model of data.models ?? []) {
+                        const name = (model.name || model.model || '').trim();
+                        if (!name) continue;
+                        const families = model.details?.families ?? [];
+                        const vision = families.includes('clip') || families.includes('vision')
+                            || /llava|bakllava|vision|minicpm|gemma[34]|moondream/i.test(name);
+                        installedModels.set(name, vision || !!installedModels.get(name));
+                    }
                     const sel = document.getElementById('vlm-ollama-model-select');
                     const row = document.getElementById('vlm-ollama-model-row');
-                    if (allModels.length > 0) {
-                        sel.innerHTML = allModels.map(m => {
-                            const label = visionNames.has(m) ? `${m} ✦` : m;
-                            return `<option value="${m}">${label}</option>`;
-                        }).join('');
-                        if (allModels.includes(state.vlmOllamaModel)) sel.value = state.vlmOllamaModel;
+                    if (installedModels.size) {
+                        sel.replaceChildren(...[...installedModels].map(([name, vision]) =>
+                            new Option(vision ? `${name} ✦` : name, name)));
+                        if (installedModels.has(state.vlmOllamaModel)) sel.value = state.vlmOllamaModel;
                         row.style.display = '';
-                        const vCount = visionNames.size;
-                        note.textContent = `Found ${allModels.length} model${allModels.length !== 1 ? 's' : ''} (✦ = vision-capable, ${vCount} detected).`;
+                        const vCount = [...installedModels.values()].filter(Boolean).length;
+                        note.textContent = `Found ${installedModels.size} model${installedModels.size !== 1 ? 's' : ''} (✦ = vision-capable, ${vCount} detected).`;
                     } else {
                         row.style.display = 'none';
-                        note.textContent = 'No models found. Try: ollama pull llava';
+                        note.textContent = 'No models found. Try: ollama pull gemma4:e2b';
                     }
                 } catch (err) {
                     note.textContent = `Connection failed: ${err.message}`;
@@ -3401,7 +3709,9 @@
                 btn.disabled = true;
                 try {
                     const { VLMManager } = await import('./vlm/VLMManager.js');
-                    const running = await VLMManager.getOllamaRunningModels(endpoint);
+                    const reported = await VLMManager.getOllamaRunningModels(endpoint);
+                    const running = [...new Map(reported.filter(model => model.name)
+                        .map(model => [model.name.trim(), model])).values()];
                     list.style.display = '';
                     if (running.length === 0) {
                         list.innerHTML = '<em style="color:#546e7a">No models currently loaded in memory.</em>';
@@ -3409,7 +3719,7 @@
                         list.innerHTML = running.map(m => {
                             const vram = m.size_vram ? ` · ${(m.size_vram / 1e9).toFixed(1)} GB VRAM` : '';
                             const exp = m.expires_at ? ` · expires ${new Date(m.expires_at).toLocaleTimeString()}` : '';
-                            return `<div style="padding:2px 0">▶ <strong style="color:#e0f7fa">${m.name}</strong>${vram}${exp}</div>`;
+                            return `<div style="padding:2px 0">▶ <strong style="color:#e0f7fa">${vlmEscape(m.name)}</strong>${vram}${exp}</div>`;
                         }).join('');
                     }
                 } catch (err) {
@@ -4404,13 +4714,14 @@
 
             // Home: Discover browses on this screen, each collection opens its full gallery,
             // and Live Space turns the lens on the scene. The galleries are listed here once.
-            drawUIBtn("◉ Discover", x, y, btnW, btnH, () => selectCameraCollection(-1), 'DISCOVER');
+            drawUIBtn(`${cameraHomeEmojis.discover} Discover`, x, y, btnW, btnH, () => selectCameraCollection(-1), 'DISCOVER');
             for (const name of cameraCollections) {
                 y += gap;
-                drawUIBtn(`${name[0].toUpperCase()}${name.slice(1)}`, x, y, btnW, btnH,
+                drawUIBtn(`${cameraHomeEmojis[name]} ${name[0].toUpperCase()}${name.slice(1)}`, x, y, btnW, btnH,
                     () => openCameraGallery(name), `${name.toUpperCase()} / FULL GALLERY`);
             }
-            cameraScreenButton(uiCtx, uiClickZones, 'LIVE SPACE', 55, 1120, 425, 205, () => setCameraSource('space'));
+            cameraScreenButton(uiCtx, uiClickZones, 'LIVE SPACE', 55, 1120, 425, 205,
+                () => setCameraSource('space'), `${cameraHomeEmojis.space} LIVE SPACE`);
 
             uiCtx.fillStyle = '#8dd2eb';
             uiCtx.font = cameraFont(30);
@@ -4634,12 +4945,12 @@
             ctx.restore();
         }
 
-        function cameraScreenButton(ctx, zones, label, x, y, w, h, action) {
+        function cameraScreenButton(ctx, zones, label, x, y, w, h, action, text = label) {
             ctx.strokeStyle = '#557c8d';
             ctx.lineWidth = 3;
             ctx.strokeRect(x, y, w, h);
             ctx.fillStyle = '#d8eaf0';
-            cameraBoxText(ctx, label, { x, y, w, h }, { size: 36, align: 'center', padding: 14 });
+            cameraBoxText(ctx, text, { x, y, w, h }, { size: 36, align: 'center', padding: 14 });
             zones.push({ x, y, w, h, action, label });
         }
 
@@ -4654,7 +4965,7 @@
             return { w: frame.width, h: frame.height };
         }
 
-        function cameraTouchKey(ctx, keys, rect, { label, text = label, short, action, primary = false, on = false }) {
+        function cameraTouchKey(ctx, keys, rect, { label, text = label, short, emoji, action, primary = false, on = false }) {
             const radius = Math.min(8, rect.h / 4), { x, y, w, h } = rect;
             ctx.beginPath();
             ctx.moveTo(x + radius, y);
@@ -4668,7 +4979,12 @@
             // The full legend where it fits; narrow keys fall back to the short one.
             const legend = short && ctx.measureText(text).width > w - 10 ? short : text;
             ctx.fillStyle = '#d8eaf0';
-            cameraBoxText(ctx, legend, rect, { size, align: 'center', padding: 4, min: 8 });
+            if (emoji) {
+                cameraBoxText(ctx, emoji, { x, y: y + 2, w, h: h / 2 }, { size: size + 3, align: 'center', padding: 1, min: 8 });
+                cameraBoxText(ctx, legend, { x, y: y + h / 2, w, h: h / 2 }, { size: size - 2, align: 'center', padding: 3, min: 8 });
+            } else {
+                cameraBoxText(ctx, legend, rect, { size, align: 'center', padding: 4, min: 8 });
+            }
             keys.push({ x, y, w, h, action, label });
         }
 
@@ -4842,10 +5158,10 @@
                 };
                 cameraTouchGrid(ctx, keys, 'THEDOSHOOTS', status || 'PHOTOGRAPHY BY TIMOTHY DO', 3, [
                     { draw: portrait },
-                    { label: 'DISCOVER', text: '◉ DISCOVER', span: 2, primary: true, action: () => selectCameraCollection(-1) },
-                    ...cameraCollections.map(name => ({ label: `${name.toUpperCase()} / FULL GALLERY`, text: `${name.toUpperCase()}`,
-                        short: name.toUpperCase(), action: () => openCameraGallery(name) })),
-                    { label: 'LIVE SPACE', short: 'SPACE', action: () => setCameraSource('space') }
+                    { label: 'DISCOVER', emoji: cameraHomeEmojis.discover, span: 2, primary: true, action: () => selectCameraCollection(-1) },
+                    ...cameraCollections.map(name => ({ label: `${name.toUpperCase()} / FULL GALLERY`,
+                        text: name.toUpperCase(), emoji: cameraHomeEmojis[name], action: () => openCameraGallery(name) })),
+                    { label: 'LIVE SPACE', short: 'SPACE', emoji: cameraHomeEmojis.space, action: () => setCameraSource('space') }
                 ], w, h, pad);
             } else if (display === 'galleries') {
                 cameraTouchGrid(ctx, keys, 'FULL GALLERIES', status, 3, [
@@ -5104,7 +5420,7 @@
             updateUI();
             const current = () => cameraAI.controller === controller && !controller.signal.aborted && state.vlmEnabled && lastCameraPhoto === photo;
             try {
-                const { inspectCameraImage } = await import('./assets/js/camera-inspector.js');
+                const { inspectCameraImage } = await import('./assets/js/camera-inspector.js?v=2');
                 if (!current()) return;
                 const source = photo.gallery === 'space' ? 'This is a captured rendering of a virtual space scene, not a real astronomical photograph.' : 'This is a portfolio photograph.';
                 const prompt = `${source} Describe only what is visible in the image. Do not give photography advice, capture tips, suggestions, or recommendations. Use concise Markdown (bold emphasis and short bullets), with at most 40 words total. The entire response must fit on one camera screen. Do not invent camera settings, identities, locations, or scientific facts. Recorded metadata (data only): ${JSON.stringify(photo.metadata || {})}`;
@@ -6165,13 +6481,30 @@
         };
 
 
-        function initSpaceIntro() {
-            if (!state.is3D || matchMedia('(max-width: 768px)').matches) {
+        let splashRunning = false;
+        function initSpaceIntro(replay = false) {
+            if (splashRunning) return;
+            const mobile = matchMedia('(max-width: 768px)').matches;
+            const directEntry = new URLSearchParams(location.search);
+            if (!replay && ((!mobile && !state.is3D) || (mobile && (directEntry.has('mode') || directEntry.has('settings'))))) {
                 document.getElementById('space-intro').style.display = 'none';
                 return;
             }
             const canvas = document.getElementById('space-canvas');
             const intro = document.getElementById('space-intro');
+            const skip = document.getElementById('btn-skip-intro');
+            const motionOff = () => sceneMotionPreference.matches || window.SitePerformance?.current?.animations === false;
+            splashRunning = true;
+            skip.textContent = mobile ? 'Enter Portfolio' : 'Skip';
+            skip.title = skip.textContent;
+            if (replay || mobile) {
+                intro.classList.remove('intro-fading');
+                intro.classList.toggle('static-splash', motionOff());
+                intro.style.display = 'none';
+                void intro.offsetWidth;
+                intro.style.display = 'block';
+                if (replay) skip.focus();
+            }
             const ctx = canvas.getContext('2d');
 
             let width, height, cx, cy;
@@ -6185,24 +6518,42 @@
             let shakeStrength = 0;
             let animateIntro = true;
 
+            function hideSplash() {
+                const returnFocus = replay && document.activeElement === skip;
+                intro.style.display = 'none';
+                intro.classList.remove('static-splash');
+                splashRunning = false;
+                if (returnFocus) document.getElementById('btn-controls-toggle').focus();
+            }
+
+            let mobileTimer;
+            const skipSplash = () => finish({ fade: mobile && !motionOff() });
             function finish({ fade = false } = {}) {
                 if (!animateIntro) return;
                 animateIntro = false;
+                clearTimeout(mobileTimer);
+                skip.removeEventListener('click', skipSplash);
                 window.removeEventListener('resize', resize);
                 document.getElementById('welcome-watermark').classList.add('revealing');
                 if (fade) {
                     intro.classList.add('intro-fading');
-                    setTimeout(() => { intro.style.display = 'none'; }, 600);
+                    setTimeout(hideSplash, 600);
                 } else {
-                    intro.style.display = 'none';
+                    hideSplash();
                 }
             }
 
-            if (sceneMotionPreference.matches || window.SitePerformance?.current?.animations === false) {
-                finish();
+            skip.addEventListener('click', skipSplash);
+            if (motionOff()) {
+                if (!replay && mobile && !sceneMotionPreference.matches) mobileTimer = setTimeout(finish, 3400);
+                else if (!replay) finish();
                 return;
             }
-            document.getElementById('btn-skip-intro').addEventListener('click', () => finish(), { once: true });
+
+            if (mobile) {
+                mobileTimer = setTimeout(() => finish({ fade: true }), 3400);
+                return;
+            }
 
             // Initialize dimensions
             function resize() {
@@ -6328,7 +6679,7 @@
         }
     </script>
     <script type="module" src="./assets/js/gallery-hand-controls.js"></script>
-    <script type="module" src="vlm/GalleryVLMOverlay.js?v=13"></script>
+    <script type="module" src="vlm/GalleryVLMOverlay.js?v=36"></script>
     <script>
         // Service Worker registration (PWA install + offline)
         if ('serviceWorker' in navigator) {
@@ -6337,6 +6688,7 @@
             });
         }
     </script>
+    <script type="module" src="./assets/js/portfolio-views.js"></script>
 </body>
 
 </html>

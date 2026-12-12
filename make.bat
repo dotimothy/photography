@@ -84,6 +84,7 @@ goto :help
 
 :all
 call :deepclean
+if errorlevel 1 exit /b 1
 call :build
 goto :eof
 
@@ -117,16 +118,12 @@ call :install
 goto :eof
 
 :clean
-if exist "%BUILD_DIR%" rd /s /q "%BUILD_DIR%"
-goto :eof
+%PYTHON% "%~dp0modules\cleanup.py" "%BUILD_DIR%"
+exit /b %errorlevel%
 
 :deepclean
-call :clean
-if exist "%VENV%" rd /s /q "%VENV%"
-if exist ".cache" rd /s /q ".cache"
-if exist "tmp" rd /s /q "tmp"
-if exist "logs" rd /s /q "logs"
-goto :eof
+%PYTHON% "%~dp0modules\cleanup.py" "%BUILD_DIR%" "%VENV%" ".cache" "tmp" "logs"
+exit /b %errorlevel%
 
 :help
 echo TheDoShoots Portfolio Makefile
