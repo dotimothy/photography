@@ -24,6 +24,7 @@ try {
         await page.goto(base, { waitUntil: 'domcontentloaded' });
         assert.equal(await page.evaluate(() => state.is3D), true);
         assert.equal(await page.evaluate(() => state.hasExplored), true);
+        assert.ok(await page.locator('#space-canvas').isVisible(), 'Mobile splash shows the starfield');
         await page.getByRole('button', { name: 'Enter Portfolio' }).click();
         await page.locator('#space-intro').waitFor({ state: 'hidden' });
         assert.equal(await page.locator('#welcome-screen').isVisible(), false);
@@ -65,7 +66,7 @@ try {
         await menu.click();
         await page.locator('#btn-open-settings').click();
         assert.equal(await menu.getAttribute('aria-expanded'), 'false');
-        for (const tab of ['general', 'rendering', 'gallery', 'ai', 'voice']) {
+        for (const tab of ['general', 'controls', 'rendering', 'ai', 'voice', 'debug']) {
             await page.locator(`[data-tab="${tab}"]`).click();
             assert.equal(await page.locator('.settings-modal').evaluate(el => el.scrollWidth > el.clientWidth), false, `${width}px ${tab} overflow`);
             await page.locator('#btn-close-settings').click();

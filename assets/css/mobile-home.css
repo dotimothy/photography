@@ -1,6 +1,4 @@
-/* Phone adjustments for the camera homepage. The control model is the same on every screen:
-   the camera does the work, one Menu key sits at the top right, one way back at the top left.
-   Shared key and menu styles live in index.html; this file only adapts them to small screens. */
+/* Phone adjustments for the camera homepage. */
 @media (max-width: 768px) {
     /* Lift the parent stacking context as well as the menu itself. */
     .controls-container.expanded { z-index: 12001; }
@@ -8,6 +6,27 @@
     .controls-container {
         padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
         align-items: center;
+        gap: 6px;
+    }
+
+    .controls-container .camera-key {
+        min-height: 48px;
+        gap: 6px;
+        padding-inline: clamp(8px, 3vw, 16px);
+        font-size: clamp(12px, 3.5vw, 14px);
+    }
+    .mobile-control-label { display: inline; }
+    body:not(.browsing-photos) .primary-destinations { display: flex; margin-right: auto; }
+    .primary-destinations a { display: none; }
+    .primary-destinations .camera-key {
+        background: rgba(8, 12, 20, .8);
+        border-color: rgba(255, 255, 255, .2);
+    }
+    .controls-container.expanded .primary-destinations,
+    .controls-container.expanded #btn-open-camera { display: none; }
+    .controls-container.expanded #btn-controls-toggle { margin-left: auto; }
+    @media (max-width: 359px) {
+        .controls-container .camera-key:has(.mobile-control-label) i { display: none; }
     }
 
     /* On the photo list the bar gets a solid floor so list text never runs under the keys. */
@@ -23,7 +42,19 @@
         max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - 64px - env(safe-area-inset-bottom));
     }
 
-    .controls-group .icon-btn { font-size: 15px; }
+    .controls-group .icon-btn {
+        flex-direction: column;
+        min-height: 66px;
+        gap: 7px;
+        padding: 6px 2px;
+        text-align: center;
+    }
+    .controls-group .icon-btn::after {
+        content: attr(aria-label);
+        font-size: 12px;
+        line-height: 1.2;
+    }
+    .controls-group .icon-btn i { font-size: 17px; line-height: 24px; }
 
     #welcome-screen.hidden { display: none; }
     .browsing-photos #welcome-screen { display: none; }

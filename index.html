@@ -169,7 +169,8 @@
         transition: border-color .15s ease, background-color .15s ease, color .15s ease, transform .08s ease;
     }
 
-    .camera-key:has(> i:only-child) { padding-inline: 0; }
+    .mobile-control-label { display: none; }
+    .camera-key:has(> i:only-child), .camera-key:has(.mobile-control-label) { padding-inline: 0; }
     .camera-key i { width: 16px; font-size: 14px; text-align: center; }
     .camera-key:hover { border-color: rgba(255, 255, 255, .34); background: rgba(14, 20, 32, .82); }
     .camera-key:active { transform: translateY(1px) scale(.98); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55); }
@@ -1269,6 +1270,8 @@
         height: 100%;
     }
 
+    .ui-layer:has(#space-intro.playing) { z-index: 12000; }
+
     #space-intro.intro-fading {
         opacity: 0;
         pointer-events: none;
@@ -1292,7 +1295,7 @@
         font-family: 'Roboto', sans-serif;
         font-weight: 900;
         font-size: clamp(2rem, 5vw, 4rem);
-        letter-spacing: 20px;
+        letter-spacing: var(--title-spacing, 20px);
         text-transform: uppercase;
         color: transparent;
         -webkit-text-stroke: 1px rgba(0, 229, 255, 0.8);
@@ -1314,7 +1317,7 @@
     @keyframes cinematicIn {
         0% {
             opacity: 0;
-            letter-spacing: 50px;
+            letter-spacing: var(--title-spacing, 50px);
             transform: scale(0.8) translateZ(-100px);
             filter: blur(20px);
         }
@@ -1328,13 +1331,14 @@
 
         80% {
             opacity: 1;
+            filter: blur(0);
             transform: scale(1.1);
             color: white;
         }
 
         100% {
             opacity: 0;
-            letter-spacing: 80px;
+            letter-spacing: var(--title-spacing, 80px);
             /* Text rips apart at warp speed */
             transform: scale(2);
             filter: blur(10px);
@@ -1368,31 +1372,18 @@
     }
 
     @media (max-width: 768px) {
-        #space-intro { height: 100dvh; overflow: hidden; background: #070c18; }
-        #space-intro::before {
-            content: "";
-            position: absolute;
-            inset: -4%;
-            background: linear-gradient(0deg, #050913cc, #08142755 64%, #05091366),
-                        url('./assets/starshalo.jpg') center / cover;
-            animation: mobile-star-drift 4s ease-out both;
-        }
-        #space-intro.static-splash::before { animation: none; }
-        #space-canvas { display: none; }
-        #space-intro .warp-text {
+        #space-intro { height: 100dvh; overflow: hidden; }
+        /* Keep the short intro readable when automatic performance mode reduces scene effects. */
+        #space-intro.playing:not(.static-splash) .warp-text { animation-duration: 4s !important; }
+        #space-intro.playing:not(.static-splash) .warp-sub { animation-duration: 1s !important; animation-delay: 1s !important; }
+        #space-intro.playing.intro-fading { transition-duration: .6s !important; }
+        .warp-text {
+            --title-spacing: .16em;
             margin: 0;
-            font-size: clamp(1.75rem, 7.5vw, 3.2rem);
-            letter-spacing: .16em;
-            color: white;
-            -webkit-text-stroke: 0;
-            animation: fadeInSimple .8s ease-out both;
+            font-size: clamp(1.5rem, 7.5vw, 3.2rem);
+            white-space: nowrap;
         }
-        #space-intro .warp-sub { margin-top: 1em; font-size: .7rem; letter-spacing: .23em; }
-        #space-intro.static-splash .warp-text, #space-intro.static-splash .warp-sub { animation: none; opacity: 1; }
-        @keyframes mobile-star-drift {
-            from { transform: scale(1.01); }
-            to { transform: scale(1.12) translateY(-1%); }
-        }
+        .warp-sub { margin-top: 1em; font-size: .7rem; letter-spacing: .23em; }
         #btn-skip-intro {
             min-height: 44px;
             white-space: nowrap;
@@ -1416,7 +1407,7 @@
         .warp-text {
             animation: none !important;
             opacity: 1 !important;
-            letter-spacing: 20px !important;
+            letter-spacing: var(--title-spacing, 20px) !important;
         }
 
         .warp-sub {
@@ -1568,15 +1559,15 @@
             <div class="controls-scrim" id="controls-scrim" aria-hidden="true"></div>
             <!-- TOP LEFT: the one way back (2D list to the camera). The camera views use Exit Camera View below. -->
             <button type="button" class="camera-key mobile-browse-button" onclick="toggleMode(true)" aria-label="Back To Camera" title="Back To Camera"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
-            <button type="button" class="camera-key" id="btn-open-camera" aria-keyshortcuts="B" title="Open Camera (B)" aria-label="Open Camera"><i class="fas fa-camera" aria-hidden="true"></i></button>
+            <button type="button" class="camera-key" id="btn-open-camera" aria-keyshortcuts="B" title="Open Camera" aria-label="Open Camera"><i class="fas fa-camera" aria-hidden="true"></i><span class="mobile-control-label" aria-hidden="true">Open Camera</span></button>
             <!-- TOP RIGHT: the single menu key. Everything that cannot live on the camera is inside it. -->
             <nav class="primary-destinations" aria-label="Portfolio Destinations">
-                <button type="button" class="camera-key" id="btn-desktop-galleries" aria-label="Galleries" title="Galleries"><i class="fas fa-images" aria-hidden="true"></i></button>
+                <button type="button" class="camera-key" id="btn-desktop-galleries" aria-label="Galleries" title="Galleries"><i class="fas fa-images" aria-hidden="true"></i><span class="mobile-control-label" aria-hidden="true">Galleries</span></button>
                 <a class="camera-key" href="./about.html" data-home-panel aria-label="About" title="About"><img class="about-portrait-icon" src="./assets/about-photographer-icon.jpg" width="26" height="26" alt=""></a>
                 <a class="camera-key" href="./contact.html" target="_blank" rel="noopener" data-home-panel aria-label="Contact" title="Contact"><i class="fas fa-envelope" aria-hidden="true"></i></a>
             </nav>
             <button type="button" class="camera-key" id="btn-controls-toggle" aria-label="Menu" aria-expanded="false" aria-controls="home-controls">
-                <i class="fas fa-bars" aria-hidden="true"></i>
+                <i class="fas fa-bars" aria-hidden="true"></i><span class="mobile-control-label" aria-hidden="true">Menu</span>
             </button>
 
             <!-- MENU -->
@@ -6493,8 +6484,13 @@
             const canvas = document.getElementById('space-canvas');
             const intro = document.getElementById('space-intro');
             const skip = document.getElementById('btn-skip-intro');
-            const motionOff = () => sceneMotionPreference.matches || window.SitePerformance?.current?.animations === false;
+            const motionOff = () => {
+                const profile = window.SitePerformance?.current;
+                if (sceneMotionPreference.matches) return true;
+                return profile?.animations === false && !(mobile && profile.selectedProfile === 'auto');
+            };
             splashRunning = true;
+            intro.classList.add('playing');
             skip.textContent = mobile ? 'Enter Portfolio' : 'Skip';
             skip.title = skip.textContent;
             if (replay || mobile) {
@@ -6508,30 +6504,30 @@
             const ctx = canvas.getContext('2d');
 
             let width, height, cx, cy;
-            let stars = [];
-            const numStars = 1500; // More stars for density
+            const stars = [];
+            const lowPower = window.SitePerformance?.current?.animations === false;
+            const numStars = lowPower ? 400 : mobile ? 850 : 1500;
 
             // Physics & Animation State
-            let speed = 0.1;
-            let targetSpeed = 80; // Much faster max speed
-            let phase = 'start';
-            let shakeStrength = 0;
+            const targetSpeed = 80;
+            const started = performance.now();
+            let lastFrame = started;
             let animateIntro = true;
 
             function hideSplash() {
                 const returnFocus = replay && document.activeElement === skip;
                 intro.style.display = 'none';
-                intro.classList.remove('static-splash');
+                intro.classList.remove('static-splash', 'playing');
                 splashRunning = false;
                 if (returnFocus) document.getElementById('btn-controls-toggle').focus();
             }
 
-            let mobileTimer;
+            let splashTimer;
             const skipSplash = () => finish({ fade: mobile && !motionOff() });
             function finish({ fade = false } = {}) {
                 if (!animateIntro) return;
                 animateIntro = false;
-                clearTimeout(mobileTimer);
+                clearTimeout(splashTimer);
                 skip.removeEventListener('click', skipSplash);
                 window.removeEventListener('resize', resize);
                 document.getElementById('welcome-watermark').classList.add('revealing');
@@ -6545,66 +6541,57 @@
 
             skip.addEventListener('click', skipSplash);
             if (motionOff()) {
-                if (!replay && mobile && !sceneMotionPreference.matches) mobileTimer = setTimeout(finish, 3400);
+                if (!replay && mobile && !sceneMotionPreference.matches) splashTimer = setTimeout(finish, 3400);
                 else if (!replay) finish();
-                return;
-            }
-
-            if (mobile) {
-                mobileTimer = setTimeout(() => finish({ fade: true }), 3400);
                 return;
             }
 
             // Initialize dimensions
             function resize() {
-                width = window.innerWidth;
-                height = window.innerHeight;
+                width = intro.clientWidth;
+                height = intro.clientHeight;
                 cx = width / 2;
                 cy = height / 2;
-                canvas.width = width;
-                canvas.height = height;
+                const ratio = Math.min(devicePixelRatio, mobile && !lowPower ? 2 : 1);
+                canvas.width = Math.round(width * ratio);
+                canvas.height = Math.round(height * ratio);
+                ctx.scale(ratio, ratio);
             }
             window.addEventListener('resize', resize);
             resize();
 
-            // Create Star Object
-            function createStar() {
-                return {
-                    x: (Math.random() - 0.5) * width * 2, // Spread wider than screen
-                    y: (Math.random() - 0.5) * height * 2,
-                    z: Math.random() * width,
-                    oz: 0, // Old Z for trail calculation
-                    color: Math.random() > 0.8 ? '#00e5ff' : '#ffffff' // 20% Cyan stars
-                };
+            // Fixed depth keeps the flight speed consistent across screen sizes and rotations.
+            const depth = 1200;
+            function resetStar(star) {
+                star.x = (Math.random() - 0.5) * depth * 1.5;
+                star.y = (Math.random() - 0.5) * depth * 1.5;
+                star.z = depth;
+                star.oz = depth;
+            }
+            for (let i = 0; i < numStars; i++) {
+                const star = { color: Math.random() > 0.8 ? '#00e5ff' : '#ffffff' };
+                resetStar(star);
+                star.z = Math.random() * depth;
+                stars.push(star);
             }
 
-            // Populate array
-            for (let i = 0; i < numStars; i++) stars.push(createStar());
-
-            function update() {
+            function update(now) {
                 if (!animateIntro) return;
-                if (sceneMotionPreference.matches || window.SitePerformance?.current?.animations === false || intro.style.display === 'none') {
+                if (motionOff() || intro.style.display === 'none') {
                     finish();
                     return;
                 }
 
-                // Clear with slight fade for trail effect? No, clean clear looks faster for warp.
                 ctx.fillStyle = '#000000';
                 ctx.fillRect(0, 0, width, height);
 
-                // --- PHASE LOGIC ---
-                if (phase === 'start') {
-                    speed += 0.05;
-                    if (speed > 2) phase = 'accel';
-                } else if (phase === 'accel') {
-                    speed *= 1.04; // Exponential acceleration
-                    shakeStrength += 0.05;
-                    if (speed >= targetSpeed) {
-                        speed = targetSpeed;
-                        phase = 'warp';
-                        setTimeout(() => finish({ fade: true }), 2000);
-                    }
-                }
+                // Match the four-second title sequence even on slower phone GPUs.
+                const elapsed = now - started;
+                const frameStep = Math.min(3, (now - lastFrame) / (1000 / 60));
+                lastFrame = now;
+                const acceleration = Math.max(0, Math.min(1, (elapsed - 650) / 1550));
+                const speed = elapsed < 650 ? 0.1 + 1.9 * elapsed / 650 : 2 * Math.pow(40, acceleration);
+                const shakeStrength = acceleration * (mobile ? 2 : 4.7);
 
                 // --- DRAWING ---
 
@@ -6627,22 +6614,10 @@
                 ctx.fillRect(0, 0, width, height);
 
                 // 3. Render Stars
-                cx = width / 2;
-                cy = height / 2;
-
-                stars.sort((a, b) => b.z - a.z); // Draw distant stars first
-
-                for (let star of stars) {
-                    star.oz = star.z; // Save position for trail
-                    star.z -= speed;
-
-                    // Reset star if it passes camera
-                    if (star.z <= 0) {
-                        star.z = width;
-                        star.oz = width; // prevent long streak across screen on reset
-                        star.x = (Math.random() - 0.5) * width * 1.5;
-                        star.y = (Math.random() - 0.5) * height * 1.5;
-                    }
+                for (const star of stars) {
+                    star.oz = star.z;
+                    star.z -= speed * frameStep;
+                    if (star.z <= 0) resetStar(star);
 
                     // 3D Projection Math
                     // x = x3d / z * focalLength
@@ -6654,14 +6629,14 @@
                     const oy = (star.y / star.oz) * cy + cy;
 
                     // Opacity based on distance (fog)
-                    const opacity = 1 - (star.z / width);
+                    const opacity = 1 - (star.z / depth);
 
                     if (x > 0 && x < width && y > 0 && y < height) {
                         ctx.beginPath();
                         ctx.strokeStyle = star.color;
 
                         // Line width scales with proximity
-                        ctx.lineWidth = Math.min(3, (1 - star.z / width) * 3);
+                        ctx.lineWidth = Math.min(3, (1 - star.z / depth) * 3);
                         ctx.globalAlpha = opacity;
 
                         ctx.moveTo(ox, oy);
@@ -6674,8 +6649,8 @@
                 requestAnimationFrame(update);
             }
 
-            // Start
-            update();
+            splashTimer = setTimeout(() => finish({ fade: true }), 4200);
+            requestAnimationFrame(update);
         }
     </script>
     <script type="module" src="./assets/js/gallery-hand-controls.js"></script>
