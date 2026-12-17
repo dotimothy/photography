@@ -558,7 +558,16 @@ try {
     await point(180, 420, false, true);
     await point(202, 390, false, true);
     assert.notDeepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
-    await point(202, 390, false);
+    assert.match(await page.evaluate(() => portfolioHandControls.status), /· Pan ·/);
+    // Transfer directly between fingers without first returning to an open hand.
+    await point(202, 390, true);
+    await point(245, 390, true);
+    await page.waitForFunction(() => portfolioHandControls.status.includes('· Rotate ·'));
+    await point(245, 390, false, true);
+    await page.waitForFunction(() => portfolioHandControls.status.includes('· Pan ·'));
+    await point(245, 390, false);
+    await page.waitForFunction(() => portfolioHandControls.status.includes('· Cursor ·'));
+    assert.equal(await page.evaluate(() => cameraInspection), null);
 
     await pair(180, 330, 90, false);
     await pair(180, 330, 90, true);
@@ -712,6 +721,16 @@ try {
     assert.equal(await page.evaluate(() => portfolioHandControls.calibrated && testStreams.length === 1), true);
     await page.evaluate(() => { window.testHand = null; });
     await page.getByRole('button', { name: 'Recalibrate Hand Controls' }).click();
+    // A smaller comfortable opening and a light pinch should also calibrate.
+    await pinchSample(restingX, restingY, 0.04);
+    await calibration.getByText(/2 of 2/).waitFor();
+    await pinchSample(restingX, restingY, 0.024);
+    await calibration.waitFor({ state: 'hidden' });
+    await pinchSample(restingX, restingY, 0.04);
+    await pinchSample(restingX, restingY, 0.029);
+    assert.equal(await calibratedCursor.evaluate(el => el.classList.contains('pinched')), true);
+    await page.evaluate(() => { window.testHand = null; });
+    await page.getByRole('button', { name: 'Recalibrate Hand Controls' }).click();
     await calibration.getByRole('button', { name: 'Use Default Calibration' }).click();
     assert.equal(await page.evaluate(() => window.portfolioHandControls.calibrated), false);
     for (const path of ['contact.html','linktree.html','license.html','portfolios/food/license.html','portfolios/food/immersive.html']) {
@@ -757,6 +776,16 @@ try {
     await page.waitForTimeout(900); // Longer than the scene's 700 ms mouse-tap limit.
     await point(dial.x, dial.y, false);
     await page.waitForFunction(() => cameraInspection === 'viewfinder');
+    await page.evaluate(() => { window.testHand = null; });
+    await page.waitForFunction(() => portfolioHandControls.status.startsWith('Show Your Hand'));
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => portfolioHandControls.active), true);
+    await point(160, 350, false);
+    await page.evaluate(() => { window.testHand = null; });
+    await page.waitForFunction(() => !portfolioHandControls.active, null, { timeout: 3500 });
+    assert.equal(await page.evaluate(() => testStreams.at(-1).getVideoTracks()[0].readyState), 'ended');
+    assert.equal(await page.locator('.hand-cursor').count(), 0);
+    console.log('Direct finger changes switch pan and rotation. Three seconds without a hand releases the webcam.');
     console.log('Pointing selects menus, options and embedded photos. A held pinch operates the camera viewfinder.');
     console.log('Personal aim and pinch calibration survives reload and an isolated landmark spike is rejected.');
     console.log('A hover survives pinch jitter, a lost hand cancels the click, and a captured drag continues past the screen edge.');

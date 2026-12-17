@@ -27,7 +27,7 @@ export function createCalibration(onFinish) {
         <button type="button" data-cancel>Cancel</button>
         <button type="button" data-defaults hidden>Use Default Calibration</button>`;
     const message = dialog.querySelector('p'), progress = dialog.querySelector('progress');
-    let samples = [], pointing, missingSince;
+    let samples = [], pointing;
     function clearSamples() { samples = []; progress.value = 0; }
     function finish(profile) {
         if (!dialog.open) return;
@@ -55,7 +55,6 @@ export function createCalibration(onFinish) {
             if (dialog.open) return;
             if (!dialog.isConnected) document.body.append(dialog);
             pointing = null;
-            missingSince = null;
             defaults.hidden = !hasProfile;
             clearSamples();
             instruct(aim);
@@ -66,22 +65,19 @@ export function createCalibration(onFinish) {
         sample(point, now) {
             if (!point) {
                 clearSamples();
-                missingSince ??= now;
-                instruct('Show one hand to continue, or keep it out of view for six seconds to cancel.');
-                if (now - missingSince >= 6000) finish();
+                instruct('Show one hand to continue. Tracking stops after three seconds without a hand.');
                 return;
             }
-            missingSince = null;
             instruct(pointing ? pinch : aim);
-            if ((!pointing && (point.gap < 0.45 || Math.abs(point.x - 0.5) > 1 || Math.abs(point.y - 0.5) > 1)) ||
-                (pointing && point.gap > Math.min(pointing.gap - 0.18, pointing.gap * 0.65, 0.55))) {
+            if ((!pointing && (point.gap < 0.34 || Math.abs(point.x - 0.5) > 1 || Math.abs(point.y - 0.5) > 1)) ||
+                (pointing && point.gap > Math.min(pointing.gap - 0.12, pointing.gap * 0.76, 0.60))) {
                 clearSamples();
                 return;
             }
             const first = samples[0];
             if (first && (Math.hypot(point.x - first.x, point.y - first.y) > 0.09 || Math.abs(point.gap - first.gap) > 0.14)) clearSamples();
             samples.push({ x: point.x, y: point.y, gap: point.gap, now });
-            progress.value = Math.min(1, (now - samples[0].now) / 700);
+            progress.value = Math.min(1, (now - samples[0].now) / 500);
             if (progress.value < 1 || samples.length < 4) return;
             const gap = quantile(samples.map(p => p.gap));
             if (!pointing) {
@@ -94,7 +90,7 @@ export function createCalibration(onFinish) {
             } else {
                 const range = Math.min(1.4, pointing.gap - gap);
                 const { centerX, centerY, noiseX, noiseY } = pointing;
-                finish({ centerX, centerY, noiseX, noiseY, closed: gap + range * 0.28, open: gap + range * 0.60 });
+                finish({ centerX, centerY, noiseX, noiseY, closed: gap + range * 0.38, open: gap + range * 0.64 });
             }
         }
     };

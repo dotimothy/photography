@@ -38,7 +38,7 @@ function renderModel(container, model) {
 const engineKey = 'portfolioHandEngine';
 const gestureKey = 'portfolioHandAdvancedGestures';
 const basicHint = 'Move one hand to steer the cursor. Hold it over a button until the ring fills.';
-const pointerHint = 'Point near a button. When it lights up, hold until the ring fills to select it.';
+const pointerHint = 'Point to steer. Pinch and drag with your index finger to rotate the scene or your middle finger to pan. Release to resume pointing.';
 const oneHandHint = 'Aim at a photo or scene. Slowly close your hand to zoom in, or open it to zoom out. A full fist takes a fitted photo to 5×. Hold still to keep that zoom. To pan, touch your thumb to your middle finger and drag.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
@@ -402,6 +402,7 @@ function install() {
         calibration.cancel();
         pointer.reset();
         if (current) {
+            clearTimeout(current.handTimeout);
             current.controller.abort();
             if (current.video.cancelVideoFrameCallback) current.video.cancelVideoFrameCallback(current.frame);
             else cancelAnimationFrame(current.frame);
@@ -479,7 +480,20 @@ function install() {
             if (session !== active) return;
             modelDownload = { phase: 'loaded', received: modelBytes.byteLength };
             let frameCount = 0, detectionTime = 0, intervalStart = 0;
+            function clearHandTimeout() {
+                clearTimeout(active.handTimeout);
+                active.handTimeout = null;
+            }
+            function watchForHand(detected) {
+                if (detected) clearHandTimeout();
+                if (active.handTimeout != null) return;
+                active.handTimeout = setTimeout(() => {
+                    active.handTimeout = null;
+                    if (session === active && active.running && !active.camera.scanning) stop();
+                }, 3000);
+            }
             function resetMeasurement() {
+                clearHandTimeout();
                 frameCount = 0;
                 detectionTime = 0;
                 intervalStart = performance.now();
@@ -600,12 +614,17 @@ function install() {
                         }
                         active.running = true;
                         const aspect = video.videoWidth / video.videoHeight || 1;
+                        hands = hands.filter(hand => handPoint(hand, aspect, 1, 1));
+                        watchForHand(hands.length > 0);
                         if (active.recentering) sampleRecenter(active, hands, aspect, now);
-                        if (!active.recentering) setStatus(hands.length > 1 ? 'Two Hands Detected' : hands.length ? 'Hand Detected' : 'Show Your Hand');
                         if (calibration.active) {
                             calibration.sample(hands.length === 1 ? handPoint(hands[0], aspect, 1, 1) : null, now);
                         } else if (!active.recentering) {
                             pointer.update(hands, aspect, profile ?? undefined, active.cursorOrigin, advancedGestures);
+                        }
+                        if (!active.recentering) {
+                            const mode = calibration.active ? 'Calibrating' : pointer.mode();
+                            setStatus(hands.length > 1 ? 'Two Hands Detected · ' + mode : hands.length ? 'Hand Detected · ' + mode : 'Show Your Hand');
                         }
                     } catch {
                         if (session === active) stop('Hand Tracking Stopped', 'Enable Hand Controls to retry.');
