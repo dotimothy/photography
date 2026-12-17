@@ -15,8 +15,9 @@ try {
         cameraZoom = cameraLens.focalLength = 135;
         localStorage.setItem('datasaver', 'true');
     });
-    const assertReset = async () => {
-        await page.waitForFunction(() => !window.resetProbe && typeof camera !== 'undefined' && camera && state.is3D);
+    const assertReset = async (reloaded = true) => {
+        await page.waitForFunction(() => typeof camera !== 'undefined' && camera && state.is3D && !cameraTravel);
+        assert.equal(await page.evaluate(() => window.resetProbe), reloaded ? undefined : true);
         assert.equal(await page.evaluate(() => cameraZoom), 18);
         assert.ok(await page.evaluate(() => Math.abs(camera.position.x) < 0.001 && camera.position.z < 0));
         assert.equal(await page.evaluate(() => localStorage.getItem('datasaver')), 'true');
@@ -26,7 +27,7 @@ try {
     await disturb();
     await page.locator('#btn-controls-toggle').click();
     await page.locator('#btn-reset-view').click();
-    await assertReset();
+    await assertReset(false);
     assert.equal(new URL(page.url()).searchParams.get('mode'), '3d');
     console.log('Reset View clears camera state, keeps the active mode and saved settings');
 

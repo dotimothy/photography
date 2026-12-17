@@ -1,5 +1,5 @@
 /* Phone adjustments for the camera homepage. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
     /* Lift the parent stacking context as well as the menu itself. */
     .controls-container.expanded { z-index: 12001; }
 
@@ -27,6 +27,53 @@
     .controls-container.expanded #btn-controls-toggle { margin-left: auto; }
     @media (max-width: 359px) {
         .controls-container .camera-key:has(.mobile-control-label) i { display: none; }
+    }
+
+    #camera-gesture-hint {
+        position: fixed;
+        top: max(18px, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 9px 14px;
+        border-radius: 20px;
+        background: rgba(5, 11, 20, .86);
+        color: #e6f3fa;
+        font: 500 14px/1.4 Roboto, sans-serif;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+    .browsing-photos #camera-gesture-hint,
+    .camera-inspecting #camera-gesture-hint { display: none; }
+
+    @media (orientation: portrait) {
+        body:not(.browsing-photos) .controls-container {
+            top: auto;
+            bottom: max(12px, env(safe-area-inset-bottom));
+            padding-top: 0;
+        }
+        body:not(.browsing-photos) .controls-group {
+            top: auto;
+            bottom: 56px;
+            transform: translateY(6px);
+            max-height: calc(100dvh - 68px - max(12px, env(safe-area-inset-bottom)) - env(safe-area-inset-top));
+        }
+        body:not(.browsing-photos) .expanded .controls-group { transform: none; }
+        body:not(.browsing-photos, .camera-inspecting) > :is(.hand-launcher, .hand-recenter, .hand-preview) {
+            --hand-bottom: calc(58px + max(12px, env(safe-area-inset-bottom)));
+        }
+    }
+    @media (orientation: landscape) {
+        #camera-gesture-hint {
+            top: auto;
+            bottom: max(12px, env(safe-area-inset-bottom));
+            right: max(12px, env(safe-area-inset-right));
+            left: auto;
+            transform: none;
+            white-space: normal;
+            text-align: center;
+            width: 104px;
+            line-height: 1.6;
+        }
     }
 
     /* On the photo list the bar gets a solid floor so list text never runs under the keys. */

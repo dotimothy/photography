@@ -1371,7 +1371,7 @@
         color: #fff;
     }
 
-    @media (max-width: 768px) {
+    @media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
         #space-intro { height: 100dvh; overflow: hidden; }
         /* Keep the short intro readable when automatic performance mode reduces scene effects. */
         #space-intro.playing:not(.static-splash) .warp-text { animation-duration: 4s !important; }
@@ -1555,6 +1555,7 @@
             </button>
         </div>
 
+        <div id="camera-gesture-hint" role="status" hidden>Drag to rotate · Pinch to zoom</div>
         <div class="controls-container" id="controls-container">
             <div class="controls-scrim" id="controls-scrim" aria-hidden="true"></div>
             <!-- TOP LEFT: the one way back (2D list to the camera). The camera views use Exit Camera View below. -->
@@ -1594,7 +1595,7 @@
                 <button type="button" class="icon-btn" id="btn-fullscreen" title="Fullscreen" aria-label="Fullscreen" aria-pressed="false">
                     <i class="fas fa-expand" aria-hidden="true"></i><span class="menu-value" aria-hidden="true">Off</span>
                 </button>
-                <button type="button" class="icon-btn" id="btn-reset-view" title="Reset View" aria-label="Reset View" onclick="resetCameraPage()">
+                <button type="button" class="icon-btn" id="btn-reset-view" title="Reset View" aria-label="Reset View" onclick="resetCameraView()">
                     <i class="fas fa-undo" aria-hidden="true"></i>
                 </button>
                 <button type="button" class="icon-btn" id="btn-open-settings" title="Settings" aria-label="Settings">
@@ -2176,6 +2177,20 @@
         let finderMesh, finderTexture, finderCtx;
         // Touch screens get thumb-sized display layouts, haptics and a wider reach around small controls.
         const cameraTouch = matchMedia('(pointer: coarse)');
+        const phoneLayout = matchMedia('(max-width: 768px), (pointer: coarse) and (max-height: 500px)');
+        function showCameraHint() {
+            if (!phoneLayout.matches || !state.is3D || cameraInspection || splashRunning ||
+                els.settingsOverlay.classList.contains('visible')) return;
+            const hint = document.getElementById('camera-gesture-hint');
+            if (hint.dataset.shown) return;
+            try {
+                if (localStorage.getItem('cameraGestureHintSeen')) return;
+                localStorage.setItem('cameraGestureHintSeen', '1');
+            } catch { /* Private browsing can disable storage. */ }
+            hint.dataset.shown = 'true';
+            hint.hidden = false;
+            setTimeout(() => { hint.hidden = true; }, 4500);
+        }
         const cameraViewOffset = { x: 0, y: 0 };
         let cameraViewOffsetTween, cameraInsetProbe;
         let finderClickZones = [], cameraHistory = [], cameraHistoryIndex = -1;
@@ -2194,16 +2209,35 @@
             };
         }
 
+        // Adapt only Auto on phones. Sustained headroom is required before raising resolution.
+        let mobileResolution = 1;
+        let fastSamples = 0;
+        function adaptMobileResolution(fps) {
+            const profile = window.SitePerformance?.current;
+            if (!phoneLayout.matches || profile?.selectedProfile !== 'auto' || splashRunning || document.hidden) return;
+            fastSamples = fps >= 52 ? fastSamples + 1 : 0;
+            const previous = mobileResolution;
+            if (fps < 28) mobileResolution = Math.max(0.65, mobileResolution - 0.15);
+            else if (fastSamples >= 4) {
+                mobileResolution = Math.min(1, mobileResolution + 0.1);
+                fastSamples = 0;
+            }
+            if (previous !== mobileResolution) applyRendererPerformanceProfile(profile);
+        }
+
         function applyRendererPerformanceProfile(profile = window.SitePerformance?.current) {
             if (!renderer || !profile) return;
             const viewport = viewportSize();
             const deviceRatio = window.devicePixelRatio || 1;
-            const pixelRatio = Math.max(0.5, Math.min(deviceRatio, profile.pixelRatioCap) * profile.resolutionScale);
+            const scale = phoneLayout.matches && profile.selectedProfile === 'auto' ? mobileResolution : 1;
+            const pixelRatio = Math.max(0.5, Math.min(deviceRatio, profile.pixelRatioCap) * profile.resolutionScale * scale);
             renderer.setPixelRatio(pixelRatio);
             renderer.setSize(viewport.width, viewport.height);
         }
 
         window.addEventListener('siteperformancechange', (event) => {
+            mobileResolution = 1;
+            fastSamples = 0;
             applyRendererPerformanceProfile(event.detail);
             if (scene && renderer) {
                 createStarfield();
@@ -2236,7 +2270,7 @@
             // Apply initial mode
             switchMode(state.is3D);
             try { initSpaceIntro(); } catch (e) { console.error('[intro]', e); }
-            if (state.is3D && matchMedia('(max-width: 768px)').matches) showCameraPhoto(null, 'preview');
+            if (state.is3D && phoneLayout.matches) showCameraPhoto(null, 'preview');
             const settingsParams = new URLSearchParams(location.search);
             if (settingsParams.get('settings') === 'ai') {
                 const returnTo = settingsParams.get('returnTo');
@@ -2268,6 +2302,57 @@
             } finally {
                 button.disabled = false;
             }
+        }
+
+        let resetTween;
+        function resetCameraView() {
+            if (!phoneLayout.matches || !state.is3D || !camera || !controls) return resetCameraPage();
+            window.PrintOrbit?.reset();
+            if (cameraInspection) leaveCameraInspection(true);
+            resetTween?.stop();
+            const url = new URL(location.href);
+            url.searchParams.set('mode', '3d');
+            history.replaceState(history.state, '', url);
+            setCameraLensZoom(18, true);
+            setCameraPan(0.5, 0.5);
+            cameraAim.yaw = cameraAim.pitch = 0;
+            controls.enabled = false;
+            // Drain residual orbit momentum before interpolating around the camera body.
+            controls.enableDamping = false;
+            controls.update();
+            controls.enableDamping = true;
+            const frame = cameraFarFrame();
+            const startTarget = controls.target.clone();
+            const offset = new THREE.Spherical().setFromVector3(camera.position.clone().sub(startTarget));
+            const destination = {
+                radius: frame.distance,
+                phi: Math.PI / 2,
+                theta: offset.theta < 0 ? -Math.PI : Math.PI,
+                t: 1
+            };
+            const pose = { radius: offset.radius, phi: offset.phi, theta: offset.theta, t: 0 };
+            const draw = () => {
+                controls.target.copy(startTarget).multiplyScalar(1 - pose.t);
+                camera.position.setFromSphericalCoords(pose.radius, pose.phi, pose.theta).add(controls.target);
+                camera.lookAt(controls.target);
+            };
+            const settle = () => {
+                resetTween = null;
+                cameraTravel = false;
+                controls.enabled = true;
+                frameMobileScene();
+                controls.update();
+            };
+            cameraTravel = true;
+            setCameraViewOffset(0, frame.offsetY, 550);
+            if (sceneMotionPreference.matches || window.SitePerformance?.current?.animations === false) {
+                Object.assign(pose, destination);
+                draw();
+                settle();
+                return;
+            }
+            resetTween = new TWEEN.Tween(pose).to(destination, 550).easing(TWEEN.Easing.Cubic.InOut)
+                .onUpdate(draw).onComplete(settle).start();
         }
 
         function resetCameraPage() {
@@ -2417,7 +2502,7 @@
             }
             // Only reset hasExplored if 3D mode is active; otherwise keep the
             // 2D-skip-intro flag set by feature-detect / reduced-motion / mode=2d.
-            state.hasExplored = !state.is3D || matchMedia('(max-width: 768px)').matches;
+            state.hasExplored = !state.is3D || phoneLayout.matches;
 
             // Saved Data Saver
             const savedSaver = localStorage.getItem('datasaver');
@@ -3234,6 +3319,7 @@
             const menuItems = () => [...homeControls.querySelectorAll('button, a[href]')]
                 .filter((item) => !item.disabled && item.getClientRects().length);
             const setControls = (open) => {
+                if (open) document.getElementById('camera-gesture-hint').hidden = true;
                 controlsContainer.classList.toggle('expanded', open);
                 btnControlsToggle.setAttribute('aria-expanded', String(open));
                 btnControlsToggle.querySelector('i').className = open ? 'fas fa-times' : 'fas fa-bars';
@@ -3844,9 +3930,10 @@
         };
 
         function switchMode(is3D) {
+            resetTween?.end();
             document.body.classList.toggle('browsing-photos', !is3D);
             document.querySelector('.mobile-browse-button').textContent = 'Back To Camera';
-            if (is3D && matchMedia('(max-width: 768px)').matches) {
+            if (is3D && phoneLayout.matches) {
                 state.hasExplored = true;
                 els.welcome.classList.add('hidden');
             }
@@ -3863,6 +3950,7 @@
                     els.welcome.classList.remove('hidden');
                 }
                 window.PrintOrbit?.activate();
+                requestAnimationFrame(showCameraHint);
                 animate();
             } else {
                 const arriving = !els.mode2d.classList.contains('active');
@@ -3902,7 +3990,7 @@
             // Position camera based on exploration state
             if (state.hasExplored) {
                 const mobileDistance = Math.max(30, 44 * (innerHeight / innerWidth) / (844 / 390));
-                camera.position.set(0, 0, window.innerWidth <= 768 ? -mobileDistance : 25);
+                camera.position.set(0, 0, phoneLayout.matches ? -mobileDistance : 25);
             } else {
                 // Establishing shot for the welcome screen: above and outside the belt of prints.
                 camera.position.set(-44, 30, 74);
@@ -3951,7 +4039,8 @@
             // Controls
             controls = new THREE.OrbitControls(camera, renderer.domElement);
             controls.enableDamping = true;
-            controls.dampingFactor = 0.05;
+            controls.dampingFactor = cameraTouch.matches ? 0.12 : 0.05;
+            if (cameraTouch.matches) controls.rotateSpeed = 0.65;
             controls.minDistance = 10;
             controls.maxDistance = 100;
             controls.enablePan = false;
@@ -4795,13 +4884,16 @@
         }
 
         // The establishing view on phones: the whole camera, flash to base plate, between the
-        // Menu key and the bottom edge.
+        // safe edges of the viewport, clear of the navigation buttons.
         function cameraFarFrame() {
             const { width, height } = viewportSize();
-            if (innerWidth > 768) return { distance: null, offsetY: 0 };
+            if (!phoneLayout.matches) return { distance: null, offsetY: 0 };
             const safe = cameraSafeArea(), scale = innerWidth < 768 ? 1 : 1.4;
-            const top = Math.max(12, safe.top) + (height >= width ? 52 : 0), bottom = Math.max(16, safe.bottom);
-            const availW = width - Math.max(8, safe.left + safe.right), availH = height - top - bottom;
+            const portrait = height >= width;
+            const top = Math.max(12, safe.top) + (portrait ? 0 : 56);
+            const bottom = Math.max(12, safe.bottom) + (portrait ? 60 : 0);
+            const availW = width - 2 * Math.max(18, safe.left, safe.right);
+            const availH = height - top - bottom;
             const body = { w: 17.1 * scale, h: 14.5 * scale, centerY: 2.33 * scale };
             const pxPerUnit = Math.min(availW / body.w, availH / body.h);
             const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
@@ -4834,7 +4926,10 @@
             if (renderer) applyRendererPerformanceProfile();
             if (camGroup && !state.rendering.cameraMotion)
                 camGroup.scale.setScalar(width < 768 ? 1 : 1.4);
-            if (cameraInspection) focusCameraDisplay(cameraInspection, true);
+            if (cameraInspection) {
+                if (cameraReturnPose) cameraReturnPose.refit = true;
+                focusCameraDisplay(cameraInspection, true);
+            }
             else if (uiCtx) updateUI();
         }
 
@@ -5734,6 +5829,7 @@
         }
 
         function openCameraBody() {
+            resetTween?.end();
             if (!state.is3D || !screenMesh || !finderMesh ||
                 cameraInspection === 'screen' || els.settingsOverlay.classList.contains('visible') ||
                 els.iframeOverlay.classList.contains('active') || document.querySelector('dialog[open]')) return false;
@@ -5747,7 +5843,7 @@
 
             window.PrintOrbit?.reset();
             sfx.click();
-            focusCameraDisplay('screen', true);
+            focusCameraDisplay('screen', !cameraTouch.matches);
             renderer.domElement.focus({ preventScroll: true });
             return true;
         }
@@ -5755,6 +5851,7 @@
         function focusCameraDisplay(mode, immediate = false) {
             if (!screenMesh || !finderMesh) return;
             if (!cameraInspection) cameraReturnPose = { position: camera.position.clone(), target: controls.target.clone(), minDistance: controls.minDistance };
+            document.getElementById('camera-gesture-hint').hidden = true;
             cameraInspection = mode;
             document.body.classList.add('camera-inspecting');
             cameraTravel = true;
@@ -5769,14 +5866,15 @@
             // view so the display sits in that room rather than under the key.
             const frame = cameraViewFrame(mode);
             const position = target.clone().addScaledVector(normal, frame.distance);
-            setCameraViewOffset(frame.offsetX, frame.offsetY, immediate ? 0 : 900);
-            const approach = () => moveCameraTo(position, target, immediate ? 0 : 900, () => { cameraTravel = false; });
+            const duration = immediate ? 0 : cameraTouch.matches ? 550 : 900;
+            setCameraViewOffset(frame.offsetX, frame.offsetY, duration);
+            const approach = () => moveCameraTo(position, target, duration, () => { cameraTravel = false; });
             if (!immediate && !sceneMotionPreference.matches && window.SitePerformance?.current?.animations !== false && camera.position.z > 0) {
                 // Orbit around the body before approaching its back; never fly through it.
-                const radius = Math.max(camera.position.length(), innerWidth < 768 ? 44 : 26);
+                const radius = Math.max(camera.position.length(), 26);
                 const orbit = { angle: Math.atan2(camera.position.x, camera.position.z), y: camera.position.y };
                 const end = orbit.angle > 0 ? Math.PI : -Math.PI;
-                const tween = new TWEEN.Tween(orbit).to({ angle: end, y: 0 }, 900).easing(TWEEN.Easing.Cubic.InOut)
+                const tween = new TWEEN.Tween(orbit).to({ angle: end, y: 0 }, duration).easing(TWEEN.Easing.Cubic.InOut)
                     .onUpdate(() => { camera.position.set(Math.sin(orbit.angle) * radius, orbit.y, Math.cos(orbit.angle) * radius); camera.lookAt(target); })
                     .onComplete(approach).start();
                 cameraTravelTweens.push(tween);
@@ -5799,7 +5897,7 @@
                 cameraInspection = null;
                 document.body.classList.remove('camera-inspecting');
                 // Back to the establishing view, at the distance the visitor left it.
-                frameMobileScene(false);
+                frameMobileScene(saved.refit === true);
                 cameraReturnPose = null;
                 cameraTravel = false;
                 cameraMessage = '';
@@ -5856,13 +5954,16 @@
         function cameraControlNear() {
             const origin = mouse.clone(), { width, height } = viewportSize();
             let found = null;
-            search: for (const radius of [12, 22]) for (let i = 0; i < 8; i++) {
-                const angle = i * Math.PI / 4;
-                mouse.set(origin.x + Math.cos(angle) * radius * 2 / width, origin.y + Math.sin(angle) * radius * 2 / height);
-                raycaster.setFromCamera(mouse, camera);
-                const near = raycaster.intersectObjects(camGroup.children, true)[0];
-                found = near && near.object !== screenMesh ? cameraControls.get(near.object.userData.cameraControl) || null : null;
-                if (found) break search;
+            for (const radius of [8, 16, 24, 30]) {
+                for (let i = 0; i < 12; i++) {
+                    const angle = i * Math.PI / 6;
+                    mouse.set(origin.x + Math.cos(angle) * radius * 2 / width, origin.y + Math.sin(angle) * radius * 2 / height);
+                    raycaster.setFromCamera(mouse, camera);
+                    const near = raycaster.intersectObjects(camGroup.children, true)[0];
+                    found = near && near.object !== screenMesh ? cameraControls.get(near.object.userData.cameraControl) || null : null;
+                    if (found) break;
+                }
+                if (found) break;
             }
             mouse.copy(origin);
             return found;
@@ -5974,6 +6075,7 @@
             let gesture = null, lastPhotoTap = null;
             const pointers = new Map();
             canvas.addEventListener('pointerdown', (event) => {
+                document.getElementById('camera-gesture-hint').hidden = true;
                 pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
                 cameraPointerPressed = true;
                 if (pointers.size > 1 && gesture) {
@@ -6020,7 +6122,7 @@
                     setCameraLensZoom(gesture.pinch.focal * Math.hypot(a.x - b.x, a.y - b.y) / gesture.pinch.distance, true);
                     return;
                 }
-                if (gesture && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 8) gesture.moved = true;
+                if (gesture?.id === event.pointerId && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 8) gesture.moved = true;
                 if (gesture?.aim && gesture.id === event.pointerId && !gesture.multi && cameraLiveView && !cameraTravel) {
                     const { surface, layout, point, yaw, pitch, fov } = gesture.aim;
                     const current = cameraDisplayPoint(event, surface);
@@ -6067,7 +6169,7 @@
                     Math.abs(event.clientX - tap.x) > Math.abs(event.clientY - tap.y) * 1.4) {
                     browseCameraPhoto(event.clientX < tap.x ? 1 : -1); return;
                 }
-                if (tap.moved || performance.now() - tap.time > 700) return;
+                if (tap.moved || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 8 || performance.now() - tap.time > 700) return;
                 const rect = canvas.getBoundingClientRect();
                 mouse.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
                 checkIntersections(true, event);
@@ -6345,7 +6447,9 @@
             const now = performance.now();
             frameCount++;
             if (now - lastTime >= 1000) {
-                els.fps.innerText = `FPS: ${frameCount}`;
+                const fps = Math.round(frameCount * 1000 / (now - lastTime));
+                if (now - lastTime < 1500) adaptMobileResolution(fps);
+                els.fps.innerText = `FPS: ${fps}`;
                 frameCount = 0;
                 lastTime = now;
             }
@@ -6355,7 +6459,7 @@
             const decorativeAnimations = window.SitePerformance?.current?.animations !== false && !sceneMotionPreference.matches;
             // The print orbit steers the visitor's camera during its flights; OrbitControls has it otherwise.
             const orbitFlying = window.PrintOrbit ? window.PrintOrbit.update(now, decorativeAnimations) : false;
-            if (controls && !orbitFlying) controls.update();
+            if (controls && !orbitFlying && !cameraTravel) controls.update();
 
             const motionDelta = Math.min(now - (cameraMotionLastFrame || now), 50);
             cameraMotionLastFrame = now;
@@ -6475,7 +6579,7 @@
         let splashRunning = false;
         function initSpaceIntro(replay = false) {
             if (splashRunning) return;
-            const mobile = matchMedia('(max-width: 768px)').matches;
+            const mobile = phoneLayout.matches;
             const directEntry = new URLSearchParams(location.search);
             if (!replay && ((!mobile && !state.is3D) || (mobile && (directEntry.has('mode') || directEntry.has('settings'))))) {
                 document.getElementById('space-intro').style.display = 'none';
@@ -6519,6 +6623,7 @@
                 intro.style.display = 'none';
                 intro.classList.remove('static-splash', 'playing');
                 splashRunning = false;
+                if (!replay) showCameraHint();
                 if (returnFocus) document.getElementById('btn-controls-toggle').focus();
             }
 
