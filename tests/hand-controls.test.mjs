@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { wristPosition } from '../assets/js/hand-calibration.js';
 import { handPoint } from '../assets/js/hand-pointer.js';
 import { createHandSwipe } from '../assets/js/hand-swipe.js';
 
@@ -53,7 +54,23 @@ test('hand model rejects failed, empty, and truncated downloads', async () => {
     await assert.rejects(read(new Response(Uint8Array.of(1), { headers: { 'Content-Length': '2' } })), /Incomplete/);
 });
 
-test('fingers reach past all four screen edges with a stationary wrist', () => {
+test('whole-hand steering ignores finger pose and reaches every edge around a personal center', () => {
+    const origin = { x: 0.42, y: 0.63 };
+    const hand = Array.from({ length: 21 }, () => ({ ...origin }));
+    hand[17].x += 0.1;
+    const aim = () => wristPosition(handPoint(hand, 1, 1280, 800).wrist, origin, 1280, 800);
+    for (const offset of [-0.15, -0.04, 0, 0.08]) {
+        hand[8].y = origin.y + offset;
+        hand[12].x = origin.x - offset;
+        assert.deepEqual(aim(), { x: 640, y: 400 });
+    }
+    hand[0] = { x: origin.x + 0.15, y: origin.y - 0.17 };
+    assert.ok(aim().x < 0 && aim().y < 0);
+    hand[0] = { x: origin.x - 0.15, y: origin.y + 0.17 };
+    assert.ok(aim().x > 1280 && aim().y > 800);
+});
+
+test('raw fingertip measurements can extend past all four edges with a stationary wrist', () => {
     const hand = Array.from({ length: 21 }, () => ({ x: 0.50, y: 0.60 }));
     hand[17].x = 0.60;
     for (const aspect of [1, 4 / 3, 16 / 9]) {
@@ -66,7 +83,7 @@ test('fingers reach past all four screen edges with a stationary wrist', () => {
     }
 });
 
-test('moving a finger a tenth of a palm width moves the pointer at most 11% of either screen axis', () => {
+test('moving a finger a tenth of a palm width changes the raw fingertip measurement by at most 11% of either screen axis', () => {
     const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.6 }));
     hand[17].x = 0.6;
     hand[8] = { x: 0.5, y: 0.545 };
@@ -77,7 +94,7 @@ test('moving a finger a tenth of a palm width moves the pointer at most 11% of e
     assert.ok(end.y > start.y && end.y - start.y <= 110);
 });
 
-test('wrist drift and distance from the webcam leave one-hand aim, pan and zoom steady', () => {
+test('wrist drift and distance from the webcam preserve palm-relative landmarks', () => {
     const hand = Array.from({ length: 21 }, () => ({ x: 0.40, y: 0.50 }));
     hand[17].x = 0.50;
     hand[8] = { x: 0.38, y: 0.42 };

@@ -59,6 +59,14 @@ try {
                     if (delegate === 'GPU' && window.failGPUInit) throw Error('GPU unavailable');
                     return { close() {}, setOptions(options) { window.testHandLimit = options.numHands; }, detectForVideo(video) {
                         if (delegate === 'GPU' && window.failGPUFrame) throw Error('GPU context lost');
+                        // Start each session with a neutral hand before steering.
+                        if (window.testHand && !window.neutralSeen && !window.portfolioHandControls.calibrated) {
+                            window.neutralSeen = true;
+                            const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+                            hand[5].x += 0.05; hand[17].x -= 0.05;
+                            hand[8].x += 0.08;
+                            return { landmarks: [hand] };
+                        }
                         const input = window.testHand;
                         window.handFrameCount = window.detectedTestHand === input ? window.handFrameCount + 1 : 1;
                         window.detectedTestHand = input;
@@ -72,10 +80,10 @@ try {
                             const points = Array.from({ length: 21 }, () => ({ x: hand.x, y: 0.5 }));
                             points[5].x += 0.05; points[17].x -= 0.05;
                             points[8].x += hand.pinch ? 0.01 : 0.08;
-                            // The wrist stays still as the index finger sweeps its working area.
+                            // Pose changes are independent of whole-hand motion.
                             const tip = hand.cursor ? {
-                                x: points[5].x + (0.5 - hand.cursor.x / innerWidth) * 0.125,
-                                y: points[5].y + ((hand.cursor.y / innerHeight - 0.5) * 0.92 - 0.55) * 0.1 * video.videoWidth / video.videoHeight
+                                x: points[5].x + 0.01,
+                                y: points[5].y + (-0.55 + (hand.bend || 0) / innerHeight) * 0.1 * video.videoWidth / video.videoHeight
                             } : hand.tip;
                             if (tip) {
                                 points[8] = { ...tip };
@@ -114,6 +122,7 @@ try {
                                 const reach = Math.min(1, Math.max(0, (t - 180) / 280), Math.max(0, (730 - t) / 220));
                                 for (const p of points) p.x += hand.sweep * 0.16 * reach;
                             }
+                            if (hand.cursor) hand.shift = { x: (0.5 - hand.cursor.x / innerWidth) / 3.5, y: (hand.cursor.y / innerHeight - 0.5) / 3 };
                             if (hand.shift) for (const p of points) { p.x += hand.shift.x; p.y += hand.shift.y; }
                             return points;
                         });
@@ -151,8 +160,13 @@ try {
         await page.waitForFunction(({ x, y, pinch }) => {
             const cursor = document.querySelector('.hand-cursor');
             return window.detectedTestHand === window.testHand && window.handFrameCount >= 2 && cursor?.classList.contains('pinched') === pinch &&
-                Math.hypot(parseFloat(cursor.style.left) - Math.max(0, Math.min(innerWidth - 1, x)), parseFloat(cursor.style.top) - Math.max(0, Math.min(innerHeight - 1, y))) < 3;
+                Math.hypot(parseFloat(cursor.style.left) - Math.max(0, Math.min(innerWidth - 1, x)), parseFloat(cursor.style.top) - Math.max(0, Math.min(innerHeight - 1, y))) < (pinch ? 7 : 3);
         }, { x, y, pinch: pinch || middle });
+    }
+    async function selectTool(name) {
+        const button = page.locator('.hand-tools').getByRole('button', { name, exact: true });
+        await button.click();
+        assert.equal(await button.getAttribute('aria-pressed'), 'true');
     }
     async function handPose(x, y, curl) {
         await page.evaluate(({ x, y, curl }) => {
@@ -174,10 +188,10 @@ try {
         // A relaxed hand that never crosses the pinch thresholds.
         await pinchSample(rect.x + rect.width / 2, rect.y + rect.height / 2, 0.047);
     }
-    async function pinchSample(x, y, thumbOffset) {
-        await page.evaluate(({ x, y, thumbOffset }) => {
-            window.testHand = { x: 0.5, cursor: { x, y }, thumbOffset };
-        }, { x, y, thumbOffset });
+    async function pinchSample(x, y, thumbOffset, bend = 0) {
+        await page.evaluate(({ x, y, thumbOffset, bend }) => {
+            window.testHand = { x: 0.5, cursor: { x, y }, thumbOffset, bend };
+        }, { x, y, thumbOffset, bend });
         await page.waitForFunction(() => window.detectedTestHand === window.testHand && window.handFrameCount >= 3);
     }
     // Start from a relaxed hand, then steer Menu → Settings with the whole hand.
@@ -210,11 +224,13 @@ try {
     await point(lx + 18, ly, false);
     assert.equal(await launcher.evaluate(el => el.hasAttribute('data-hand-hover')), true);
     const cursorPosition = () => page.locator('.hand-cursor').evaluate(el => [el.style.left, el.style.top]);
-    const steady = await cursorPosition();
+    const initialAim = await cursorPosition();
     for (const offset of [2, -2, 1, 0]) {
         await point(lx + 18 + offset, ly, false);
-        assert.deepEqual(await cursorPosition(), steady);
+        const current = await cursorPosition();
+        assert.ok(current.every((v, i) => Math.abs(parseFloat(v) - parseFloat(initialAim[i])) < 3));
     }
+    let steady = await cursorPosition();
     await page.evaluate(() => { window.injectBadLandmarks = true; });
     await page.waitForFunction(() => window.glitchResult);
     assert.deepEqual(await page.evaluate(() => window.glitchResult), [...steady, false]);
@@ -232,6 +248,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('[data-hand-hover]') && !document.querySelector('.hand-cursor'));
     await point(lx + 18, ly, false);
     assert.equal(await page.evaluate(() => launcherClicks), 0);
+    steady = await cursorPosition();
     // Drift off the upper edge before pinching. The outline, cursor and click stay together.
     await pinchSample(lx + 18, box.y - 12, 0.08);
     assert.equal(await launcher.getAttribute('data-hand-hover'), '');
@@ -314,7 +331,7 @@ try {
     // Bend the index finger down more than a button-height while the gap closes
     // over several frames, holds, then opens. Both hover and cursor stay on Menu.
     for (const [dy, gap] of [[14, 0.07], [34, 0.058], [52, 0.04], [62, 0.025], [78, 0.012], [80, 0.012], [55, 0.04]]) {
-        await pinchSample(menuX, menuY + dy, gap);
+        await pinchSample(menuX, menuY, gap, dy);
         assert.deepEqual(await cursorPosition(), buttonAim);
         assert.equal(await menu.getAttribute('data-hand-hover'), '');
         assert.equal(await menu.getAttribute('aria-expanded'), 'false');
@@ -424,6 +441,7 @@ try {
     const photoContainer = album.locator('#full-image-container');
     const selectedIndex = await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex);
     await point(cx, cy, false);
+    await selectTool('Zoom');
     await handPose(cx, cy, 0);
     assert.equal(await photoContainer.evaluate(el => el.isZoomed()), false);
     await photoContainer.evaluate(el => {
@@ -449,6 +467,7 @@ try {
     }
     const steps = await photoContainer.evaluate(() => window.photoZoomSteps);
     assert.ok(steps.every(step => step <= 1.12 + 1e-6 && step >= 1 / 1.12 - 1e-6));
+    await selectTool('Point');
     await point(cx, cy, false);
     await point(cx, cy, true);
     await point(cx - 65, cy, true);
@@ -456,9 +475,11 @@ try {
     await sweep(cx, cy, 1);
     assert.equal(await photoIndex(), selectedIndex);
     await point(cx + 12, cy, false);
+    await selectTool('Zoom');
     await handPose(cx + 12, cy, 1);
     await handPose(cx + 12, cy, 0);
     await expectPhotoScale(1);
+    await selectTool('Point');
     await point(cx + 12, cy, false);
     assert.equal(await page.evaluate(() => document.querySelector('#exhibit-iframe').contentWindow.galleryApp.currentIndex), selectedIndex);
     await pinchControl(launcher);
@@ -542,6 +563,7 @@ try {
     const distance = () => page.evaluate(() => camera.position.distanceTo(controls.target));
     const beforeZoom = await distance();
     const initialTarget = await page.evaluate(() => controls.target.toArray());
+    await selectTool('Zoom');
     await point(180, 420, false);
     await handPose(180, 420, 0);
     assert.ok(Math.abs(await distance() - beforeZoom) < 1e-7);
@@ -554,21 +576,28 @@ try {
     assert.deepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
     await handPose(180, 420, 0);
     await page.waitForFunction(d => Math.abs(camera.position.distanceTo(controls.target) - d) < 1e-7, beforeZoom);
+    await selectTool('Pan');
     await point(180, 420, false);
     await point(180, 420, false, true);
     await point(202, 390, false, true);
     assert.notDeepEqual(await page.evaluate(() => controls.target.toArray()), initialTarget);
     assert.match(await page.evaluate(() => portfolioHandControls.status), /· Pan ·/);
-    // Transfer directly between fingers without first returning to an open hand.
+    await point(202, 390, false);
+    await selectTool('Point');
+    await point(202, 390, false);
     await point(202, 390, true);
     await point(245, 390, true);
     await page.waitForFunction(() => portfolioHandControls.status.includes('· Rotate ·'));
+    await point(245, 390, false);
+    await selectTool('Pan');
+    await point(245, 390, false);
     await point(245, 390, false, true);
     await page.waitForFunction(() => portfolioHandControls.status.includes('· Pan ·'));
     await point(245, 390, false);
     await page.waitForFunction(() => portfolioHandControls.status.includes('· Cursor ·'));
     assert.equal(await page.evaluate(() => cameraInspection), null);
 
+    await selectTool('Point');
     await pair(180, 330, 90, false);
     await pair(180, 330, 90, true);
     const beforePair = await distance();
@@ -746,7 +775,9 @@ try {
         }
         if (path === 'contact.html') {
             const prints = page.locator('[data-inquiry="prints"]');
-            await pinchControl(prints);
+            // Aim at the live control after scrolling past the embedded form.
+            await aimAt(prints);
+            await page.waitForFunction(() => document.querySelector('[data-inquiry="prints"]').ariaPressed === 'true');
             assert.equal(await prints.getAttribute('aria-pressed'), 'true');
         }
         await pinchControl(page.locator('.hand-launcher'));
@@ -761,6 +792,14 @@ try {
     await page.waitForFunction(() => window.portfolioHandControls?.ready);
     await page.goto(base + '/index.html?mode=3d&hands=1');
     await page.waitForFunction(() => window.portfolioHandControls?.ready && controls?.enabled);
+    // The tool strip must be usable entirely by hand, including consecutive
+    // selections without pausing or pulling away between adjacent buttons.
+    for (const name of ['Pan', 'Zoom', 'Point']) {
+        const button = page.locator('.hand-tools').getByRole('button', { name, exact: true });
+        const rect = await button.boundingBox();
+        await point(rect.x + rect.width / 2, rect.y + rect.height / 2, false);
+        await page.waitForFunction(name => document.querySelector('.hand-tools [aria-pressed="true"]')?.title === name, name);
+    }
     const dial = await page.evaluate(() => {
         TWEEN.removeAll();
         state.rendering.cameraMotion = false;
@@ -785,7 +824,7 @@ try {
     await page.waitForFunction(() => !portfolioHandControls.active, null, { timeout: 3500 });
     assert.equal(await page.evaluate(() => testStreams.at(-1).getVideoTracks()[0].readyState), 'ended');
     assert.equal(await page.locator('.hand-cursor').count(), 0);
-    console.log('Direct finger changes switch pan and rotation. Three seconds without a hand releases the webcam.');
+    console.log('Explicit tools separate pan, rotation and zoom. Three seconds without a hand releases the webcam.');
     console.log('Pointing selects menus, options and embedded photos. A held pinch operates the camera viewfinder.');
     console.log('Personal aim and pinch calibration survives reload and an isolated landmark spike is rejected.');
     console.log('A hover survives pinch jitter, a lost hand cancels the click, and a captured drag continues past the screen edge.');

@@ -32,11 +32,11 @@
 
 body:has(#home-controls) > .hand-preview { z-index: 4200; }
 
-.hand-launcher, .hand-recenter, .hand-preview {
+.hand-launcher, .hand-recenter, .hand-preview, .hand-tools {
     --hand-bottom: max(12px, env(safe-area-inset-bottom, 0px));
     left: max(12px, env(safe-area-inset-left, 0px));
 }
-body:has(> #site-performance-hud) :is(.hand-launcher, .hand-recenter, .hand-preview) {
+body:has(> #site-performance-hud) :is(.hand-launcher, .hand-recenter, .hand-preview, .hand-tools) {
     --hand-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
 }
 .hand-launcher, .hand-recenter {
@@ -276,3 +276,30 @@ body:has(> #viewport) > :is(.hand-launcher, .hand-preview) { z-index: 2100; }
 .hand-pointing #home-controls .icon-btn::after { content: attr(aria-label); font: 600 15px/1.2 Roboto, sans-serif; }
 .hand-pointing #home-controls { top: calc(max(12px, env(safe-area-inset-top)) + 64px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .hand-pointing #home-controls .icon-btn { min-height: 60px; gap: 8px; padding-inline: 8px; }
+
+.hand-tools:not([hidden]) {
+    position: fixed;
+    bottom: var(--hand-bottom);
+    left: calc(max(12px, env(safe-area-inset-left, 0px)) + 56px);
+    z-index: 610;
+    display: flex;
+    border-radius: 24px;
+    background: rgba(8,12,20,.94);
+    border: 1px solid #ffffff38;
+}
+body:has(.hand-recenter:not([hidden])) > .hand-tools {
+    left: calc(max(12px, env(safe-area-inset-left, 0px)) + 112px);
+    z-index: 4200;
+}
+.hand-tools button {
+    min-width: 56px;
+    height: 44px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 24px;
+    background: transparent;
+    color: white;
+    font: 600 13px system-ui, sans-serif;
+    cursor: pointer;
+}
+.hand-tools button[aria-pressed="true"] { background: #93f1ff; color: #08101b; }

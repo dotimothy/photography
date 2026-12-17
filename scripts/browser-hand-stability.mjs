@@ -10,7 +10,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     page.setDefaultTimeout(8000);
     page.on('pageerror', error => { throw error; });
-    for (const selection of ['dwell', 'pinch']) {
+    for (const selection of ['dwell', 'pinch', 'astronomy']) {
         await page.goto(base + '/index.html?mode=3d', { waitUntil: 'domcontentloaded' });
         await page.locator('#welcome-screen .explore-btn').first().waitFor();
         await page.evaluate(async () => {
@@ -45,8 +45,16 @@ try {
                                 });
                             }
                         }
+                        for (const p of hand) {
+                            p.x += (0.5 - x / innerWidth) / 3.5;
+                            p.y += (y / innerHeight - 0.5) / 3;
+                        }
+                        if (pose.jitter) {
+                            hand[0].x += 0.002 * Math.sin(i * 1.7);
+                            hand[0].y += 0.003 * Math.cos(i * 1.3);
+                        }
                         if (i === pose.spike) hand[0].x += 0.08;
-                        pointer.update(pose.missing ? [] : [hand], 1, undefined, null, true);
+                        pointer.update(pose.missing ? [] : [hand], 1, undefined, { x: 0.5, y: 0.5 }, true);
                         const cursor = document.querySelector('.hand-cursor');
                         samples.push({ mode: pointer.mode(), x: parseFloat(cursor?.style.left), y: parseFloat(cursor?.style.top),
                             title: cursor?.textContent, progress: parseFloat(cursor?.style.getPropertyValue('--hand-dwell')) });
@@ -54,6 +62,7 @@ try {
                 } finally { performance.now = previous; }
                 return samples;
             };
+            window.tool = pointer.setTool;
             window.resetHand = () => pointer.reset();
         });
         const welcome = await page.evaluate(() => {
@@ -76,21 +85,25 @@ try {
         await page.waitForFunction(() => !cameraTravel);
         const scene = await page.evaluate(() => {
             const x = 185, y = 260;
+            tool('Pan');
             replay(x, y, 8);
             const before = controls.target.clone();
+            const distance = camera.position.distanceTo(controls.target);
             replay(x, y, 8, { pan: true });
             const panning = replay(x + 45, y, 9, { pan: true });
-            const distance = camera.position.distanceTo(controls.target);
+            const duringPan = [...replay(x, y, 10, { curl: 0 }), ...replay(x, y, 24, { curl: 0.9 })];
+            tool('Point');
             const pointing = [
                 ...replay(x, y, 4, { curl: 0.8 }),
                 ...replay(x, y, 8),
                 ...replay(x, y, 8, { tucked: true }),
                 ...replay(x, y, 7, { curl: 0 }),
-                ...replay(x, y, 3, { curl: 0.65 }),
+                ...replay(x, y, 24, { curl: 0.65 }),
+                ...replay(x, y, 20, { pan: true }),
                 ...replay(x, y, 8),
             ];
             resetHand();
-            return { moved: before.distanceTo(controls.target), pan: panning.at(-1).mode, modes: pointing.slice(2).map(s => s.mode),
+            return { moved: before.distanceTo(controls.target), pan: panning.at(-1).mode, modes: [...duringPan.slice(2), ...pointing].map(s => s.mode),
                 zoomChange: camera.position.distanceTo(controls.target) - distance };
         });
         assert.ok(scene.moved > 0 && scene.pan === 'Pan', JSON.stringify(scene));
@@ -99,16 +112,23 @@ try {
         await page.getByRole('button', { name: 'Open Camera', exact: true }).click();
         await page.waitForFunction(() => cameraInspection === 'screen' && !cameraTravel);
         const result = await page.evaluate(selection => {
+            const canvas = document.querySelector('#mode-3d canvas');
+            const initialZoom = cameraZoom;
+            canvas.dispatchEvent(new CustomEvent('portfolio-hand-transform', { detail: { dx: 0, dy: 0, scale: 2 } }));
             const rows = cameraControlRects();
             const row = name => rows.find(zone => zone.label === name + ' / FULL GALLERY');
-            const food = row('FOOD'), astronomy = row('ASTRONOMY');
-            const x = food.x + food.w / 2, y = food.y + food.h / 2;
-            replay(x, astronomy.y + astronomy.h / 2, 20);
+            const desired = selection === 'astronomy' ? 'ASTRONOMY' : 'FOOD';
+            const target = row(desired), previous = row(desired === 'FOOD' ? 'ASTRONOMY' : 'FOOD');
+            const x = target.x + target.w / 2, y = target.y + target.h / 2;
+            replay(x, previous.y + previous.h / 2, 20);
             const samples = replay(x, y, 18);
-            const canvas = document.querySelector('#mode-3d canvas');
-            const result = { tooltip: samples.at(-1).title, title: canvas.title, label: canvas.getAttribute('aria-label'),
+            const result = { menuStable: cameraZoom === initialZoom, tooltip: samples.at(-1).title, title: canvas.title, label: canvas.getAttribute('aria-label'),
                 progress: samples.at(-1).progress, premature: els.iframeOverlay.classList.contains('active') };
-            if (selection === 'dwell') replay(x + 55, y, 20);
+            if (selection === 'astronomy') {
+                const excursion = replay(x, target.y + target.h + 6, 4, { jitter: 95 });
+                result.steady = excursion.every(s => s.title === 'Open Astronomy Gallery');
+                replay(x, y, 26, { jitter: 95, pan: true });
+            } else if (selection === 'dwell') replay(x + 55, y, 20);
             else {
                 replay(x, y, 5, { pinch: true });
                 replay(x, y, 2);
@@ -116,10 +136,13 @@ try {
             resetHand();
             return result;
         }, selection);
-        assert.deepEqual([result.tooltip, result.title, result.label], Array(3).fill('Open Food Gallery'));
+        assert.ok(result.menuStable);
+        assert.deepEqual([result.tooltip, result.title, result.label], Array(3).fill(selection === 'astronomy' ? 'Open Astronomy Gallery' : 'Open Food Gallery'));
         assert.ok(!result.premature && result.progress > 0 && result.progress < 0.6);
-        await page.waitForFunction(() => document.querySelector('#iframe-container.active #exhibit-iframe')?.src.includes('/portfolios/food/'));
-        console.log('30 FPS replay passed for pointer drift, dropout, pan, zoom rejection and Food selection by ' + selection);
+        if (selection === 'astronomy') assert.ok(result.steady);
+        const gallery = selection === 'astronomy' ? 'astronomy' : 'food';
+        await page.waitForFunction(name => document.querySelector('#iframe-container.active #exhibit-iframe')?.src.includes('/portfolios/' + name + '/'), gallery);
+        console.log('30 FPS replay passed for pointer drift, dropout, pan, zoom rejection and ' + gallery + ' selection by ' + (selection === 'pinch' ? 'pinch' : 'dwell'));
     }
 } finally {
     await browser.close();

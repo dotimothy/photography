@@ -6019,10 +6019,11 @@
                 const layout = (cameraInspection === 'viewfinder' ? finderCtx : uiCtx)?.cameraPhotoLayout;
                 if (cameraInspection && cameraDisplay === 'photo' && !cameraLiveView && layout?.crop >= 1) browseCameraPhoto(detail);
             });
+            canvas.cameraMenuOpen = () => Boolean(cameraInspection && cameraDisplay !== 'photo');
             canvas.addEventListener('portfolio-hand-transform', ({ detail }) => {
                 const { dx, dy, scale } = detail;
                 detail.appliedScale = 1;
-                if (!state.is3D || !state.hasExplored || cameraTravel || cameraPhotoBusy) return;
+                if (!state.is3D || !state.hasExplored || cameraTravel || cameraPhotoBusy || canvas.cameraMenuOpen()) return;
                 const height = canvas.clientHeight;
                 if (!height) return;
                 cameraInteractionUntil = performance.now() + 1200;
