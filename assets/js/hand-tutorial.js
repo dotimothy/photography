@@ -2,10 +2,10 @@ import { handZoomScale } from './hand-navigation.js';
 
 // Draw the fingertip gesture alongside the result it produces in the portfolio.
 const lessons = [
-    ['Point and select', 'Point near a button to highlight it. Hold until the ring fills to click. Move farther away to cancel, or pinch and release for a quicker click.'],
+    ['Point and select', 'Choose Point. Move your whole hand to highlight a button. Hold until the ring fills to click. Move farther away to cancel, or pinch and release for a quicker click.'],
     ['Scroll and rotate', 'Point at an empty bottom corner to scroll down, or a top corner to scroll up. You can also pinch and drag to scroll. Use the same drag on the 3D camera or gear model to rotate it. Release to stop.'],
     ['Turn a page', 'Open your hand and sweep it sideways across the photo or About card. Swipe left for next or right for previous. Rest your hand before the next swipe.'],
-    ['Zoom and pan', 'Aim at a photo or scene. Slowly close your hand to zoom in, or open it to zoom out. A full fist takes a fitted photo to 5×. Hold still to keep that zoom. To pan, touch your thumb to your middle finger and drag.'],
+    ['Zoom and pan', 'Choose Zoom and aim at a photo or scene with an open hand. Slowly close your hand to zoom in, or open it to zoom out. A full fist takes a fitted photo to 5×. Hold still to keep that zoom. Choose Pan, then touch your thumb to your middle finger and drag.'],
     ['Choose and type', 'Point at a menu or field until the ring fills. Select options and keys the same way. Choose Done to apply your text.'],
 ];
 

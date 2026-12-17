@@ -38,8 +38,8 @@ function renderModel(container, model) {
 const engineKey = 'portfolioHandEngine';
 const gestureKey = 'portfolioHandAdvancedGestures';
 const basicHint = 'Move one hand to steer the cursor. Hold it over a button until the ring fills.';
-const pointerHint = 'Point near a button. When it lights up, hold until the ring fills to select it.';
-const oneHandHint = 'Aim at a photo or scene. Slowly close your hand to zoom in, or open it to zoom out. A full fist takes a fitted photo to 5×. Hold still to keep that zoom. To pan, touch your thumb to your middle finger and drag.';
+const pointerHint = 'Move your whole hand. Hold over a control for one second to select it. In Point, pinch and drag with your index finger to rotate. Choose Pan or Zoom below to change tools.';
+const oneHandHint = 'Choose Zoom. Start with an open hand over a photo or scene. Slowly close your fingers together to zoom in, then open them to zoom out. A full fist takes a fitted photo to 5×. Hold still to keep that zoom. Choose Pan, then touch your thumb to your middle finger and drag. Choose Point to return.';
 const zoomHint = 'For two-hand zoom, pinch with each hand and move them apart or together.';
 
 function savedEngine() {
@@ -216,6 +216,7 @@ function install() {
     try { advancedGestures = localStorage.getItem(gestureKey) === 'on'; } catch { /* Optional storage. */ }
     function setAdvancedGestures(enabled) {
         advancedGestures = enabled;
+        chooseTool('Point');
         pointer.reset(false, true);
         if (session) session.cursorOrigin = null;
         try { localStorage.setItem(gestureKey, enabled ? 'on' : 'off'); } catch { /* Apply for this visit. */ }
@@ -252,7 +253,7 @@ function install() {
             return;
         }
         setStatus('Hold One Hand In A Comfortable Pointing Position');
-        if (!capture.pose || Math.hypot(point.x - capture.pose.x, point.y - capture.pose.y) > 0.07 ||
+        if (!capture.pose ||
             Math.hypot(point.wrist.x - capture.pose.wrist.x, point.wrist.y - capture.pose.wrist.y) > 0.04) {
             capture.pose = point;
             capture.since = now;
@@ -296,6 +297,24 @@ function install() {
     launcher.append(downloadNotice);
     if (!homeButton) document.body.append(launcher);
     launcher.hidden = false;
+    const tools = document.createElement('div');
+    tools.className = 'hand-tools';
+    tools.hidden = true;
+    tools.setAttribute('role', 'group');
+    tools.setAttribute('aria-label', 'One-Hand Controls');
+    function chooseTool(name) {
+        pointer.setTool(name);
+        for (const button of tools.children) button.setAttribute('aria-pressed', String(button.title === name));
+    }
+    for (const name of ['Point', 'Pan', 'Zoom']) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.title = button.textContent = name;
+        button.onclick = () => chooseTool(name);
+        tools.append(button);
+    }
+    chooseTool('Point');
+    document.body.append(tools);
     const panel = document.createElement('section');
     panel.id = 'hand-preview';
     panel.className = 'hand-preview';
@@ -333,6 +352,7 @@ function install() {
             downloadNotice.textContent = 'Downloading Hand Model · ' + amount;
         }
         const tracking = session?.running && !session.camera?.scanning ? 'active' : session ? 'starting' : 'off';
+        if (tracking !== 'active' || !advancedGestures) tools.hidden = true;
         calibrationButton.disabled = tracking !== 'active';
         recenterButton.disabled = tracking !== 'active' || Boolean(session?.recentering);
         if (quickRecenter) {
@@ -398,10 +418,12 @@ function install() {
     function stop(message = '', detail = '') {
         const current = session;
         session = null;
+        chooseTool('Point');
         if (!message || modelDownload?.phase !== 'failed') modelDownload = null;
         calibration.cancel();
         pointer.reset();
         if (current) {
+            clearTimeout(current.handTimeout);
             current.controller.abort();
             if (current.video.cancelVideoFrameCallback) current.video.cancelVideoFrameCallback(current.frame);
             else cancelAnimationFrame(current.frame);
@@ -479,7 +501,23 @@ function install() {
             if (session !== active) return;
             modelDownload = { phase: 'loaded', received: modelBytes.byteLength };
             let frameCount = 0, detectionTime = 0, intervalStart = 0;
+            function clearHandTimeout() {
+                clearTimeout(active.handTimeout);
+                active.handTimeout = null;
+            }
+            function watchForHand(detected, now) {
+                if (detected) {
+                    active.lastHandAt = now;
+                    clearHandTimeout();
+                }
+                if (active.handTimeout != null) return;
+                active.handTimeout = setTimeout(() => {
+                    active.handTimeout = null;
+                    if (session === active && active.running && !active.camera.scanning) stop();
+                }, 3000);
+            }
             function resetMeasurement() {
+                clearHandTimeout();
                 frameCount = 0;
                 detectionTime = 0;
                 intervalStart = performance.now();
@@ -492,7 +530,8 @@ function install() {
                 resetMeasurement();
                 setStatus(`Initializing ${delegate} Hand Tracking…`);
                 const detector = await HandLandmarker.createFromOptions(fileset, {
-                    baseOptions: { modelAssetBuffer: modelBytes, delegate }, runningMode: 'VIDEO', numHands: 2
+                    baseOptions: { modelAssetBuffer: modelBytes, delegate }, runningMode: 'VIDEO', numHands: 2,
+                    minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4, minTrackingConfidence: 0.45
                 });
                 if (session !== active) { closeDetector(detector); return false; }
                 active.detector = detector;
@@ -599,13 +638,28 @@ function install() {
                             }
                         }
                         active.running = true;
+                        // The gallery may be inside the homepage iframe. Leave its
+                        // settings accessible even on a short phone screen.
+                        const album = document.querySelector('#iframe-container.active #exhibit-iframe')?.contentDocument;
+                        const settings = '#settings-overlay.visible, #settingsModal.visible';
+                        const hideTools = !advancedGestures || Boolean(document.querySelector(settings) || album?.querySelector(settings));
+                        if (tools.hidden !== hideTools) tools.hidden = hideTools;
                         const aspect = video.videoWidth / video.videoHeight || 1;
+                        hands = hands.filter(hand => handPoint(hand, aspect, 1, 1));
+                        watchForHand(hands.length > 0, now);
                         if (active.recentering) sampleRecenter(active, hands, aspect, now);
-                        if (!active.recentering) setStatus(hands.length > 1 ? 'Two Hands Detected' : hands.length ? 'Hand Detected' : 'Show Your Hand');
                         if (calibration.active) {
                             calibration.sample(hands.length === 1 ? handPoint(hands[0], aspect, 1, 1) : null, now);
                         } else if (!active.recentering) {
+                            if (hands.length && !active.cursorOrigin) {
+                                active.cursorOrigin = (advancedGestures && profile?.wrist) || pointer.recenter({ wrist: hands[0][0] });
+                            }
                             pointer.update(hands, aspect, profile ?? undefined, active.cursorOrigin, advancedGestures);
+                        }
+                        // Keep the preview stable through a few missed detections.
+                        if (!active.recentering && (hands.length || active.lastHandAt == null || now - active.lastHandAt > 220)) {
+                            const mode = calibration.active ? 'Calibrating' : pointer.mode();
+                            setStatus(hands.length > 1 ? 'Two Hands Detected · ' + mode : hands.length ? 'Hand Detected · ' + mode : 'Show Your Hand');
                         }
                     } catch {
                         if (session === active) stop('Hand Tracking Stopped', 'Enable Hand Controls to retry.');

@@ -50,7 +50,7 @@ window.PrintOrbit = (function () {
     const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
     const linear = (hex) => new THREE.Color(hex).convertSRGBToLinear();
     const motionOff = () => sceneMotionPreference.matches || window.SitePerformance?.current?.animations === false;
-    const compact = () => innerWidth <= 768;
+    const compact = () => matchMedia('(max-width: 768px), (pointer: coarse) and (max-height: 500px)').matches;
     const seeded = (seed) => () => {
         seed = (seed + 0x6D2B79F5) | 0;
         let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -946,6 +946,8 @@ window.PrintOrbit = (function () {
             o.pointer.down = true;
         });
         canvas.addEventListener('pointermove', (event) => {
+            // A drag returning to its origin still belongs to the orbit controls.
+            if (press?.id === event.pointerId && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) press = null;
             o.pointer.touch = event.pointerType === 'touch';
             o.pointer.inside = true;
             setPointer(event);

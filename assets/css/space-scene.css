@@ -95,7 +95,7 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
 .orbit-button-primary:is(:hover, [data-hand-hover]) { background: rgba(238, 244, 248, .22); border-color: rgba(255, 255, 255, .5); }
 .orbit-button-quiet { flex: 1 0 100%; color: #c5d8e4; border-color: rgba(255, 255, 255, .18); }
 .orbit-status { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-@media (max-width: 768px) { .orbit-rail { display: none; } }
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) { .orbit-rail { display: none; } }
 @media (max-height: 520px) { .orbit-rail-item { min-height: 36px; } .orbit-detail { margin-top: 10px; } }
 @media (prefers-reduced-motion: reduce) { .orbit-detail { animation: none; } .orbit-rail-item { transition: none; } }
 
