@@ -24,7 +24,9 @@ function handCurl(points, aspect, palm) {
     const median = outer.sort((a, b) => a - b)[1];
     const closure = reach => Math.max(0, Math.min(1, (0.94 - reach) / 0.5));
     const indexCurl = closure(index), outerCurl = closure(median);
-    if (Math.abs(indexCurl - outerCurl) > 0.5) return null;
+    if (outerCurl === 0 && indexCurl <= 0.5) return 0;
+    // An extended index with folded neighbours is a pointing pose.
+    if (Math.abs(indexCurl - outerCurl) > 0.32 || (indexCurl < 0.1 && outerCurl > 0.16)) return null;
     // The index confirms the pose. Its movement alone must not zoom during a pinch.
     return outerCurl;
 }
@@ -33,7 +35,7 @@ export function handPoint(points, aspect, width, height, calibration = defaultCa
     if (![0, 4, 5, 8, 9, 12, 17].every(i => Number.isFinite(points?.[i]?.x) && Number.isFinite(points[i].y))) return null;
     const distance = (a, b) => Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y);
     const palm = Math.max(distance(5, 17), distance(0, 9) * 0.8);
-    if (palm < 0.035) return null;
+    if (palm < 0.028) return null;
     // Measure finger travel from the index knuckle in palm widths. Keeping these
     // coordinates unclamped also lets a captured gesture continue at the screen edge.
     const knuckle = points[5], tip = points[8];
@@ -45,6 +47,9 @@ export function handPoint(points, aspect, width, height, calibration = defaultCa
         // Two-hand gestures use the physical distance between the hands.
         cameraX: (0.76 - tip.x) * width / 0.52, cameraY: (tip.y - 0.2) * height / 0.6,
         gap: distance(4, 8) / palm, middleGap: distance(4, 12) / palm,
+        // A tucked middle fingertip often overlaps the resting thumb in projection.
+        middleReach: distance(9, 12) / palm,
+        middleDepth: Math.abs((points[4].z ?? 0) - (points[12].z ?? 0)) * aspect / palm,
         curl: handCurl(points, aspect, palm), wrist: points[0] };
 }
 
@@ -89,7 +94,12 @@ function filterFrames(points, history) {
         if (track?.previous) {
             const curls = [track.previous.curl, track.last.curl, point.curl];
             if (curls.every(Number.isFinite)) filtered.curl = curls.sort((a, b) => a - b)[1];
-            for (const key of ['x', 'y', 'gripX', 'gripY', 'cameraX', 'cameraY', 'gap', 'middleGap']) {
+            filtered.wrist = {};
+            for (const axis of ['x', 'y']) {
+                const a = track.previous.wrist[axis], b = track.last.wrist[axis];
+                filtered.wrist[axis] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), point.wrist[axis]));
+            }
+            for (const key of ['x', 'y', 'gripX', 'gripY', 'cameraX', 'cameraY', 'gap', 'middleGap', 'middleReach', 'middleDepth']) {
                 const a = track.previous[key], b = track.last[key];
                 filtered[key] = Math.max(Math.min(a, b), Math.min(Math.max(a, b), point[key]));
             }
@@ -154,6 +164,7 @@ export function createHandPointer() {
     let dwell = null, lastSelection = null, waitForNewAim = false;
     const swipe = createHandSwipe();
     let zoomAim = null, lastAssistCheck = -Infinity;
+    let panSince = null, gesturesAfter = 0;
 
     function cancelDwell() {
         dwell = null;
@@ -210,7 +221,18 @@ export function createHandPointer() {
             Math.max(rect.top - local.y, local.y - rect.bottom, 0));
         // Follow the finger normally inside the button. At its edge, keep the
         // last valid cursor position through a small overshoot.
-        if (outside > 26) { adjacentAim = null; return false; }
+        if (outside > 26) {
+            // Ignore a short excursion while a large button is being acquired.
+            if (outside < 54 && dwell?.target === target && !hitAt(x, y).element?.closest(actionSelector)) {
+                adjacentAim ??= { target: null, since: now };
+                if (now - adjacentAim.since < 120) {
+                    dwell.since += now - lastPointTime;
+                    return true;
+                }
+            }
+            adjacentAim = null;
+            return false;
+        }
         const aimed = clickTarget(hitAt(x, y).element);
         if (aimed === target || clickTarget(hitAt(position.x, position.y).element) !== target) {
             adjacentAim = null;
@@ -315,6 +337,7 @@ export function createHandPointer() {
 
     function pointToSelect(hit, target, now) {
         const scene = target.matches(sceneSelector);
+        const zone = target.dataset.cameraZone;
         const { x, y } = position;
         if (lastSelection && Math.hypot(x - lastSelection.x, y - lastSelection.y) > 22 &&
             (target !== lastSelection.target || scene || target.matches('input[type="range"]'))) lastSelection = null;
@@ -358,12 +381,13 @@ export function createHandPointer() {
             cancelDwell();
             return;
         }
-        if (target.matches('#mode-3d canvas') && target.style.cursor !== 'pointer') {
+        if (target.matches('#mode-3d canvas') && !zone && target.style.cursor !== 'pointer') {
             cancelDwell();
             return;
         }
-        if (!dwell || dwell.target !== target || (scene && Math.hypot(x - dwell.x, y - dwell.y) > 22)) {
-            dwell = { target, x, y, since: now };
+        if (!dwell || dwell.target !== target || dwell.zone !== zone ||
+            (scene && !zone && Math.hypot(x - dwell.x, y - dwell.y) > 22)) {
+            dwell = { target, zone, x, y, since: now };
         }
         const fraction = Math.min(1, (now - dwell.since) / 1000);
         cursor.style.setProperty('--hand-dwell', fraction + 'turn');
@@ -400,6 +424,7 @@ export function createHandPointer() {
         cursor.remove();
         cursor.classList.remove('two-hands', 'transforming', 'pinched');
         pair = grip = zoomAim = null;
+        panSince = null;
         history = [];
         missedFrame = false;
         position = wrist = null;
@@ -425,7 +450,7 @@ export function createHandPointer() {
     function updatePoseZoom(track, x, y, now) {
         const curl = track.filtered.curl;
         if (curl === null) {
-            if (zoomAim && now - zoomAim.seen > 220) zoomAim = null;
+            zoomAim = null;
             return false;
         }
 
@@ -435,28 +460,46 @@ export function createHandPointer() {
         const surface = (!control || control.matches('.thumb, .nav-card')) && navigationSurface(element);
         if (!surface) { zoomAim = null; return false; }
 
-        // The first pose establishes the current zoom, including when tracking
-        // starts on a partially closed hand. A pinch over a control remains a tap.
+        // Start from a sustained open hand. A fist seen on its own or just
+        // after a pan must never become a request for maximum zoom.
         let anchor = zoomAim;
+        if (element.dataset.cameraZone) {
+            zoomAim = null;
+            return false;
+        }
         if (anchor?.surface !== surface) {
             zoomAim = null;
-            const tapTarget = control || (element.matches(sceneSelector) && element.style.cursor === 'pointer');
-            if (tapTarget && curl > 0.5) return false;
-            anchor = { surface, ...aim, level: handZoomScale(curl), rendered: handZoomScale(curl), target: curl, seen: now, active: false };
+            // A closed hand can resume an enlarged photo at its current scale.
+            // Opening it then zooms back out without enlarging the 3D scene.
+            const resume = curl >= 0.95 && surface.matches('.input-overlay') && surface.parentElement?.isZoomed?.();
+            if (!resume && curl > 0.10) return false;
+            const level = resume ? handZoomScale(curl) : 1;
+            anchor = { surface, ...aim, level, rendered: level, target: resume ? curl : 0,
+                seen: now, opened: now, active: Boolean(resume) };
+            zoomAim = anchor;
+            if (resume) {
+                cancelDwell();
+                return true;
+            }
         }
         const elapsed = Math.min(now - anchor.seen, 50);
         anchor.seen = now;
-        zoomAim = anchor;
-        // Require a deliberate curl to take over pointing, then follow small
-        // changes throughout the linear zoom gesture.
-        const curlThreshold = anchor.active ? 0.035 : 0.14;
-        if (Math.abs(curl - anchor.target) >= curlThreshold || (anchor.active && (curl === 0 || curl === 1))) anchor.target = curl;
-        const targetLevel = handZoomScale(anchor.target);
-        if (!anchor.active && targetLevel === anchor.level && curl < 0.95) {
-            anchor.x = aim.x;
-            anchor.y = aim.y;
-            return false;
+        if (!anchor.active) {
+            if (curl < 0.2) {
+                anchor.closing = null;
+                anchor.x = aim.x;
+                anchor.y = aim.y;
+                return false;
+            }
+            if (now - anchor.opened < 90) { zoomAim = null; return false; }
+            anchor.closing ??= now;
+            if (now - anchor.closing < 120) {
+                cancelDwell();
+                return true;
+            }
         }
+        if (Math.abs(curl - anchor.target) >= 0.035 || curl === 0 || curl === 1) anchor.target = curl;
+        const targetLevel = handZoomScale(anchor.target);
         if (!anchor.active) {
             reset(true); // Cancel a pending pinch or dwell before capturing the image.
             wrist = track.last.wrist;
@@ -476,7 +519,7 @@ export function createHandPointer() {
         position = { x: anchor.x, y: anchor.y };
         lastPointTime = now;
         showCursor(anchor.x, anchor.y);
-        if (anchor.level === 1 && anchor.target === 0) anchor.active = false;
+        if (anchor.level === 1 && anchor.target === 0) zoomAim = null;
         return true;
     }
 
@@ -514,14 +557,16 @@ export function createHandPointer() {
     function update(hands, aspect, calibration = defaultCalibration, cursorOrigin, advanced = false) {
         const now = performance.now();
         const measured = hands.map(hand => handPoint(hand, aspect, innerWidth, innerHeight, calibration)).filter(Boolean);
-        if (measured.length !== 1) zoomAim = null;
+        if (measured.length !== 1) {
+            zoomAim = null;
+            panSince = null;
+        }
         if (!measured.length) {
             swipe.update(null);
             missedFrame = true;
-            if (now - lastSeen > 220) {
-                reset(true);
-                if (advanced || now - lastSeen > 1000) steeringOrigin = null;
-            }
+            // Pause briefly through detection flicker, but never leave a drag held.
+            if (now - lastSeen > (press || grip || pair ? 220 : 450)) reset(true);
+            if (now - lastSeen > 1200) steeringOrigin = null;
             return;
         }
         if (missedFrame) {
@@ -530,10 +575,11 @@ export function createHandPointer() {
             if (dwell && dwell.pausedAt === undefined) dwell.since += now - lastSeen;
             // Resume a short dropout only if the same pinch is still visibly held.
             // Seeing an open hand after a gap must never dispatch a release click.
-            if (now - lastSeen > 220 || pair || (buttonPinch && !press) ||
+            lastPointTime = now;
+            gesturesAfter = now + 180;
+            if (now - lastSeen > 450 || pair || (buttonPinch && !press) ||
                 (press && (measured.length !== 1 || measured[0].gap >= calibration.closed)) ||
                 (grip && (measured.length !== 1 || measured[0].middleGap >= calibration.closed))) reset(true);
-            history = [];
             missedFrame = false;
         }
         if (wrist && !measured.some(p => Math.hypot(p.wrist.x - wrist.x, p.wrist.y - wrist.y) < 0.20)) reset(true);
@@ -590,10 +636,15 @@ export function createHandPointer() {
         }
         // Lock the active finger through ambiguous frames. A deliberate transfer
         // cancels the old drag without sending a tap to the surface underneath.
-        const middlePinch = advanced && middleArmed && middleGap < pinchClosed && gap > pinchOpen;
+        const middleContact = points[0].middleReach > 0.42 && points[0].middleDepth < 0.35;
+        const panCandidate = advanced && middleArmed && middleContact && middleGap < pinchClosed &&
+            gap > pinchOpen && now >= gesturesAfter && !hover?.element?.dataset.cameraZone;
+        if (panCandidate) panSince ??= now;
+        else panSince = null;
+        const middlePinch = panCandidate && now - panSince >= 100;
         if (grip) {
             if (!grip.surface.isConnected) { reset(true); return; }
-            if (middleGap <= pinchOpen) {
+            if (middleGap <= pinchOpen && middleContact) {
                 const gain = -Math.expm1(-(now - lastPointTime) / 42);
                 const nextX = position.x + (gripX + grip.offsetX - position.x) * gain;
                 const nextY = position.y + (gripY + grip.offsetY - position.y) * gain;
@@ -603,13 +654,21 @@ export function createHandPointer() {
                 return;
             }
             grip = null;
+            middleArmed = false;
+            gesturesAfter = now + 300;
             cursor.classList.remove('transforming', 'pinched');
             waitForNewAim = true;
+        }
+        if (panCandidate && !middlePinch) {
+            zoomAim = null;
+            cancelDwell();
+            return;
         }
         if (middlePinch && (press || buttonPinch) && navigationSurface(press?.element || hover?.element)) {
             cancelPress();
         }
-        if (advanced && points.length === 1 && !press && !middlePinch && updatePoseZoom(history[0], x, y, now)) return;
+        if (advanced && points.length === 1 && !press && !middlePinch && now >= gesturesAfter &&
+            updatePoseZoom(history[0], x, y, now)) return;
         if (press || middlePinch) zoomAim = null;
         // Curling the index finger can move its tip a button-height before contact.
         // Capture the last displayed aim as soon as the thumb and index start closing.
@@ -656,11 +715,12 @@ export function createHandPointer() {
             const travel = Math.hypot(dx, dy);
             const baseRadius = Math.min(8, Math.max(3, Math.min(innerWidth, innerHeight) * 0.006));
             const noise = Math.hypot(calibration.noiseX * innerWidth, calibration.noiseY * innerHeight);
-            const jitterRadius = calibration === defaultCalibration ? baseRadius : Math.min(8, Math.max(2, noise * 0.65));
+            const jitterRadius = Math.min(12, Math.max(baseRadius, noise));
+            const fineMovement = travel < Math.max(32, Math.min(innerWidth, innerHeight) * 0.08);
             if (travel > jitterRadius) {
                 // Settle gently onto a target at any webcam FPS. Large sweeps catch up faster.
-                const responseMs = travel < jitterRadius * 5 ? 70 : 35;
-                const gain = -Math.expm1(-(now - lastPointTime) / responseMs);
+                const responseMs = press ? 40 : fineMovement ? 130 : 55;
+                const gain = -Math.expm1(-Math.min(80, now - lastPointTime) / responseMs);
                 position.x += dx * gain;
                 position.y += dy * gain;
             }
@@ -723,8 +783,10 @@ export function createHandPointer() {
                 waitForNewAim = false;
             }
             const openGap = target === hover?.target ? Math.max(hover.openGap ?? gap, gap) : gap;
-            setHover({ ...hit, target, openGap });
+            // The canvas resolves its virtual key during pointermove. Read the
+            // resulting title and key before starting that key's dwell timer.
             dispatch(hit.element, 'pointermove', hit, 0);
+            setHover({ ...hit, target, openGap });
             dispatch(hit.element, 'mousemove', hit, 0);
             pointToSelect(hit, target, now);
             return;

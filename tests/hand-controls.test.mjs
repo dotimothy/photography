@@ -117,6 +117,22 @@ test('open palm and fist are distinct from an index pinch or pointing pose', () 
     assert.equal(curl(mirrored), 1);
     bend(5, false);
     assert.equal(curl(hand), null);
+    // A straight pointing finger with only slightly bent neighbours must
+    // also stay out of zoom, even when the outer fingers move together.
+    for (const base of [9, 13, 17]) {
+        bend(base, false);
+        hand[base + 3].y = hand[base + 2].y + 0.009;
+    }
+    assert.equal(curl(hand), null);
+});
+
+test('a small but usable palm survives reacquisition and collapsed landmarks are rejected', () => {
+    const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5 }));
+    assert.equal(handPoint(hand, 1, 1280, 800), null);
+    hand[17].x += 0.031;
+    hand[8].y -= 0.02;
+    const point = handPoint(hand, 1, 1280, 800);
+    assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y));
 });
 
 test('camera discovers higher rates and restores the preferred 30 FPS or the supported fallback', async () => {

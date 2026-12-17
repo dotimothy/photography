@@ -4812,7 +4812,7 @@
 
         function drawUIBtn(text, x, y, w, h, action, label = text) {
             // 1. Draw the Button Box (Standard)
-            uiCtx.fillStyle = 'rgba(30,30,30,0.9)';
+            uiCtx.fillStyle = hoveredDisplayKey === label ? '#123e4c' : 'rgba(30,30,30,0.9)';
             uiCtx.fillRect(x, y, w, h);
             uiCtx.strokeStyle = '#fff';
             uiCtx.lineWidth = 4;
@@ -4955,18 +4955,36 @@
             updateUI();
         }
 
-        function setCameraHover(control) {
-            if (hoveredCameraControl === control) return;
+        let hoveredDisplayKey = null;
+        function displayKeyTitle(label) {
+            if (label === '+') return 'Zoom In';
+            if (label === '−') return 'Zoom Out';
+            const gallery = cameraCollections.find(name => label === name.toUpperCase() + ' / FULL GALLERY');
+            if (gallery) return 'Open ' + gallery[0].toUpperCase() + gallery.slice(1) + ' Gallery';
+            return label.replace(/[A-Z]+/g, word => ['AI', 'LCD', 'EXIF', 'ISO', 'RAW'].includes(word)
+                ? word : word[0] + word.slice(1).toLowerCase());
+        }
+
+        function setCameraHover(control, displayKey = null) {
+            const canvas = renderer?.domElement;
+            if (canvas) {
+                const title = displayKey ? displayKeyTitle(displayKey) : control?.label || 'Interactive Camera';
+                if (canvas.title !== title) {
+                    canvas.title = title;
+                    canvas.setAttribute('aria-label', title);
+                }
+                if (displayKey) canvas.dataset.cameraZone = displayKey;
+                else delete canvas.dataset.cameraZone;
+                canvas.style.cursor = control || displayKey ? 'pointer' : '';
+            }
+            if (hoveredCameraControl === control && hoveredDisplayKey === displayKey) return;
+            hoveredDisplayKey = displayKey;
             hoveredCameraControl?.meshes.forEach((mesh) => mesh.material.emissive?.setHex(0));
             control?.meshes.forEach((mesh) => mesh.material.emissive?.setHex(0x12303d));
             hoveredCameraControl = control;
             if (!cameraPhotoBusy) {
                 cameraMessage = control ? control.label.toUpperCase() : '';
                 updateUI();
-            }
-            if (renderer) {
-                renderer.domElement.style.cursor = control ? 'pointer' : '';
-                renderer.domElement.title = control?.label || 'Interactive Camera';
             }
         }
 
@@ -5032,7 +5050,7 @@
         }
 
         function cameraScreenButton(ctx, zones, label, x, y, w, h, action, text = label) {
-            ctx.strokeStyle = '#557c8d';
+            ctx.strokeStyle = hoveredDisplayKey === label ? '#00e5ff' : '#557c8d';
             ctx.lineWidth = 3;
             ctx.strokeRect(x, y, w, h);
             ctx.fillStyle = '#d8eaf0';
@@ -5058,7 +5076,7 @@
             ctx.arcTo(x + w, y, x + w, y + h, radius); ctx.arcTo(x + w, y + h, x, y + h, radius);
             ctx.arcTo(x, y + h, x, y, radius); ctx.arcTo(x, y, x + w, y, radius);
             ctx.closePath();
-            ctx.fillStyle = on ? '#12303d' : '#0b151d'; ctx.fill();
+            ctx.fillStyle = hoveredDisplayKey === label ? '#123e4c' : on ? '#12303d' : '#0b151d'; ctx.fill();
             ctx.strokeStyle = on ? '#8dd2eb' : primary ? '#d8eaf0' : '#557c8d'; ctx.lineWidth = 1; ctx.stroke();
             const size = THREE.MathUtils.clamp(h * 0.28, 11, 17);
             ctx.font = cameraFont(size);
@@ -5912,27 +5930,35 @@
             const hit = raycaster.intersectObjects(camGroup.children, true)[0];
             cameraPointerOverBody = event?.pointerType !== 'touch' && !!hit;
             if (hit?.object === screenMesh || (hit?.object === finderMesh && cameraInspection === 'viewfinder')) {
-                setCameraHover(null);
                 // Touch: from the orbiting view the screen is one large target that brings the camera
                 // to the visitor. Its keys are thumb-sized once they are there.
                 if (cameraTouch.matches && !cameraInspection) {
+                    setCameraHover(null);
                     renderer.domElement.style.cursor = 'pointer';
                     if (isClick) { cameraHaptic(); sfx.click(); focusCameraDisplay('screen'); }
                     return;
                 }
                 const zones = hit.object === finderMesh ? finderClickZones : uiClickZones;
                 const x = hit.uv.x * 1500, y = (1 - hit.uv.y) * 1500;
-                const zone = zones.find((zone) => x >= zone.x - 15 && x <= zone.x + zone.w + 15 && y >= zone.y - 15 && y <= zone.y + zone.h + 15);
+                const zone = zones.find(key => cameraPointInRect({ x, y }, key)) ||
+                    zones.find(key => x >= key.x - 15 && x <= key.x + key.w + 15 && y >= key.y - 15 && y <= key.y + key.h + 15);
+                setCameraHover(null, zone?.label);
                 const layout = (hit.object === finderMesh ? finderCtx : uiCtx).cameraPhotoLayout;
                 renderer.domElement.style.cursor = zone ? 'pointer' : cameraPointInRect({ x, y }, layout?.map) ? 'crosshair'
                     : cameraInspection && (layout?.live || layout?.crop < 1) && cameraPointInRect({ x, y }, layout.photoRect) ? 'grab' : '';
-                if (isClick && zone) { if (event?.pointerType === 'touch') cameraHaptic(); sfx.click(); zone.action(); }
+                if (isClick && zone) {
+                    setCameraHover(null);
+                    if (event?.pointerType === 'touch') cameraHaptic();
+                    sfx.click();
+                    zone.action();
+                }
                 else if (isClick && cameraDisplay === 'photo' && !cameraInspection) focusCameraDisplay('screen');
                 return;
             }
             let control = hit && cameraControls.get(hit.object.userData.cameraControl);
             if (!control && isClick && event?.pointerType === 'touch') control = cameraControlNear();
             if (cameraInspection && (!control || (cameraInspection === 'viewfinder' && control.id === 'viewfinder'))) {
+                setCameraHover(null);
                 if (isClick && event?.pointerType !== 'touch') leaveCameraInspection();
                 return;
             }
