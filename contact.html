@@ -12,35 +12,81 @@
     <script data-goatcounter="https://thedoshoots.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
 <body>
-    <a class="contact-control" id="contact-back" href="./index.html" target="_top">Back To Portfolio</a>
+    <a class="contact-control" id="portfolio-return" href="./index.html" target="_top" title="Back To Portfolio" aria-label="Back To Portfolio">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+        Back To Portfolio
+    </a>
     <main>
-        <img src="./assets/watermark.png" alt="TheDoShoots" class="contact-signature">
-        <h1>Let’s Make Something</h1>
-        <iframe id="contact-form" class="contact-form" title="Photography inquiry form"
-            src="https://docs.google.com/forms/d/e/1FAIpQLScDb_rED6Yhch5NyzGZmKO_rNjGK6y7ZpfOf2-mS-5jS5yRuA/viewform?usp=send_form"></iframe>
-        <a class="contact-text-link" href="https://forms.gle/KvaUyizYpwuKnF868" target="_blank" rel="noopener" title="Open Form In A New Tab">Open Form In A New Tab</a>
-        <h2>Contact by email</h2>
-        <div class="contact-actions" role="group" aria-label="Inquiry Type" id="inquiry-types" hidden>
-            <button class="contact-control" type="button" data-inquiry="sessions" aria-pressed="false">Photoshoots / Sessions</button>
-            <button class="contact-control" type="button" data-inquiry="prints" aria-pressed="false">Prints</button>
-            <button class="contact-control" type="button" data-inquiry="licensing" aria-pressed="false">Licensing</button>
-            <button class="contact-control" type="button" data-inquiry="collaboration" aria-pressed="false">Collaboration</button>
+        <div class="contact-layout">
+            <header>
+                <img src="./assets/watermark.png" alt="TheDoShoots" class="contact-signature" width="1615" height="600">
+                <h1>Let’s Create Together</h1>
+            </header>
+            <div class="inquiry-panel">
+                <form id="contact-form" class="contact-form" aria-label="Photography Inquiry Form"
+                    action="https://docs.google.com/forms/d/e/1FAIpQLScDb_rED6Yhch5NyzGZmKO_rNjGK6y7ZpfOf2-mS-5jS5yRuA/formResponse" method="post" target="inquiry-result">
+                    <label>Name
+                        <input name="entry.2005620554" autocomplete="name" required>
+                    </label>
+                    <label>Email
+                        <input type="email" name="entry.1045781291" autocomplete="email" required>
+                    </label>
+                    <label>Type Of Inquiry
+                        <select name="entry.265513338" id="inquiry-kind" required>
+                            <option value="">Select An Inquiry Type</option>
+                            <option>Photoshoot (San Jose, CA)</option>
+                            <option>Photo Editing</option>
+                            <option>Website Design</option>
+                            <option>Advice</option>
+                            <option value="__other_option__">Other</option>
+                        </select>
+                    </label>
+                    <label>Phone Number <span>(Optional)</span>
+                        <input type="tel" name="entry.1166974658" autocomplete="tel">
+                    </label>
+                    <label class="full-row" id="other-inquiry" hidden>Other Inquiry Type
+                        <input name="entry.265513338.other_option_response" disabled>
+                    </label>
+                    <label class="full-row">How Can I Help You?
+                        <textarea name="entry.839337160" rows="4" required></textarea>
+                    </label>
+                    <div class="contact-actions full-row">
+                        <button class="contact-control" type="submit">Send Inquiry</button>
+                    </div>
+                </form>
+                <p id="inquiry-status" role="status"></p>
+                <details class="inquiry-receipt" hidden>
+                    <summary>View Google Forms Response</summary>
+                    <iframe id="inquiry-result" name="inquiry-result" title="Google Forms Response"></iframe>
+                </details>
+            </div>
+            <div class="form-intro">
+                <p><strong>Hey Bay Area!</strong> Welcome to TheDoShoots, where I, Timothy, showcase my passion for my hobby in photography. Aside from my main career in engineering, I often like to partake in photographing a wide variety of beautiful scenes.</p>
+                <p>From taking portraits of animals and landscapes of the night sky, to meticulously editing images, and integrating them onto websites, I was able to bring my vision to life. Just fill out the form, and let's create something awesome together!</p>
+            </div>
         </div>
-        <p id="contact-frame" hidden></p>
-        <p class="contact-address" id="contact-address">contact@thedoshoots.me</p>
-        <div class="contact-actions">
-            <a class="contact-control" id="contact-mail" href="mailto:contact@thedoshoots.me">Open In Mail</a>
-            <button class="contact-control" id="contact-copy" type="button" hidden>Copy Address</button>
-        </div>
-        <p class="contact-status" id="contact-status" role="status"></p>
-        <div class="contact-actions">
-            <a class="contact-text-link" href="https://thedoshoots.pixieset.com/" target="_blank" rel="noopener" id="contact-prints">Browse Prints</a>
-        </div>
-        <nav class="contact-actions contact-socials" aria-label="Social Links">
-            <a class="contact-text-link" href="https://instagram.com/thedoshoots">Instagram</a>
-            <a class="contact-text-link" href="https://www.youtube.com/@TheDoShoots">YouTube</a>
-            <a class="contact-text-link" href="https://www.flickr.com/people/169526448@N03/">Flickr</a>
-        </nav>
+        <section class="email-section" aria-labelledby="email-heading">
+            <h2 id="email-heading">Contact By Email</h2>
+            <div class="contact-actions">
+                <a class="contact-control" id="contact-mail" href="mailto:contact@thedoshoots.me"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><span id="contact-address">contact@thedoshoots.me</span></a>
+                <button class="contact-control" id="contact-copy" type="button" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg>Copy Address</button>
+            </div>
+            <p class="contact-status" id="contact-status" role="status"></p>
+            <nav class="contact-actions contact-socials" aria-label="Social Links">
+                <a class="contact-control" href="https://instagram.com/thedoshoots" target="_blank" rel="me noopener" title="Instagram" aria-label="Instagram">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" aria-hidden="true"> <path fill="currentColor" d="M224.1 141c-63.6 0-114.9 51.3-114.9 114.9s51.3 114.9 114.9 114.9S339 319.5 339 255.9 287.7 141 224.1 141zm0 189.6c-41.1 0-74.7-33.5-74.7-74.7s33.5-74.7 74.7-74.7 74.7 33.5 74.7 74.7-33.6 74.7-74.7 74.7zm146.4-194.3c0 14.9-12 26.8-26.8 26.8-14.9 0-26.8-12-26.8-26.8s12-26.8 26.8-26.8 26.8 12 26.8 26.8zm76.1 27.2c-1.7-35.9-9.9-67.7-36.2-93.9-26.2-26.2-58-34.4-93.9-36.2-37-2.1-147.9-2.1-184.9 0-35.8 1.7-67.6 9.9-93.9 36.1s-34.4 58-36.2 93.9c-2.1 37-2.1 147.9 0 184.9 1.7 35.9 9.9 67.7 36.2 93.9s58 34.4 93.9 36.2c37 2.1 147.9 2.1 184.9 0 35.9-1.7 67.7-9.9 93.9-36.2 26.2-26.2 34.4-58 36.2-93.9 2.1-37 2.1-147.8 0-184.8zM398.8 388c-7.8 19.6-22.9 34.7-42.6 42.6-29.5 11.7-99.5 9-132.1 9s-102.7 2.6-132.1-9c-19.6-7.8-34.7-22.9-42.6-42.6-11.7-29.5-9-99.5-9-132.1s-2.6-102.7 9-132.1c7.8-19.6 22.9-34.7 42.6-42.6 29.5-11.7 99.5-9 132.1-9s102.7-2.6 132.1 9c19.6 7.8 34.7 22.9 42.6 42.6 11.7 29.5 9 99.5 9 132.1s2.7 102.7-9 132.1z"></path> </svg>
+                    Instagram
+                </a>
+                <a class="contact-control" href="https://www.youtube.com/@TheDoShoots" target="_blank" rel="me noopener" title="YouTube" aria-label="YouTube">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512" aria-hidden="true"> <path fill="currentColor" d="M549.655 124.083c-6.281-23.65-24.787-42.276-48.284-48.597C458.781 64 288 64 288 64S117.22 64 74.629 75.486c-23.497 6.322-42.003 24.947-48.284 48.597-11.412 42.867-11.412 132.305-11.412 132.305s0 89.438 11.412 132.305c6.281 23.65 24.787 41.5 48.284 47.821C117.22 448 288 448 288 448s170.78 0 213.371-11.486c23.497-6.321 42.003-24.171 48.284-47.821 11.412-42.867 11.412-132.305 11.412-132.305s0-89.438-11.412-132.305zm-317.51 213.508V175.185l142.739 81.205-142.739 81.201z"></path> </svg>
+                    YouTube
+                </a>
+                <a class="contact-control" href="https://www.flickr.com/people/169526448@N03/" target="_blank" rel="me noopener" title="Flickr" aria-label="Flickr">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512" aria-hidden="true"> <path fill="currentColor" d="M400 32H48C21.5 32 0 53.5 0 80v352c0 26.5 21.5 48 48 48h352c26.5 0 48-21.5 48-48V80c0-26.5-21.5-48-48-48zM144.5 319c-35.1 0-63.5-28.4-63.5-63.5s28.4-63.5 63.5-63.5 63.5 28.4 63.5 63.5-28.4 63.5-63.5 63.5zm159 0c-35.1 0-63.5-28.4-63.5-63.5s28.4-63.5 63.5-63.5 63.5 28.4 63.5 63.5-28.4 63.5-63.5 63.5z"></path> </svg>
+                    Flickr
+                </a>
+            </nav>
+        </section>
     </main>
 </body>
 </html>
