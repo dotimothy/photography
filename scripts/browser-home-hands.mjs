@@ -774,11 +774,8 @@ try {
             assert.equal(await page.locator('.hand-tooltip').innerText(), await logo.getAttribute('title'));
         }
         if (path === 'contact.html') {
-            const prints = page.locator('[data-inquiry="prints"]');
-            // Aim at the live control after scrolling past the embedded form.
-            await aimAt(prints);
-            await page.waitForFunction(() => document.querySelector('[data-inquiry="prints"]').ariaPressed === 'true');
-            assert.equal(await prints.getAttribute('aria-pressed'), 'true');
+            await aimAt(page.getByRole('button', { name: 'Copy Address' }));
+            await page.waitForFunction(() => document.getElementById('contact-status').textContent.length > 0);
         }
         await pinchControl(page.locator('.hand-launcher'));
         await pinchControl(page.locator('.hand-preview [data-tutorial]'));

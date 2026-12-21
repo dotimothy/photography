@@ -294,3 +294,9 @@ test('the map module loads only on demand and follows the tile and geocoder poli
     assert.ok(Object.keys(places.places).length >= 10);
     for (const key of Object.keys(places.places)) assert.match(key, /^-?\d+\.\d{3},-?\d+\.\d{3}$/);
 });
+
+test('Contact skips both the early Inspector launcher and gallery initialization', () => {
+    assert.match(overlaySource, /container\.classList\.contains\('active'\) && !this\._isContactFrame\(\)/);
+    const load = overlaySource.slice(overlaySource.indexOf('    _onIframeLoad() {'));
+    assert.match(load, /this\._isContactFrame\(\)\s*\|\| doc\.getElementById\('contact-form'\)[^{]*\{\s*this\._clearImage\(\);\s*return;/);
+});

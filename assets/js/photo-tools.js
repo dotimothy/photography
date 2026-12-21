@@ -39,7 +39,7 @@ export async function openInspector(container = document.body, image = null, { d
       initializing = (async () => {
         window.VLM_MANUAL_INIT = true;
         window.VLM_SETTINGS = config();
-        const module = await import("../../vlm/GalleryVLMOverlay.js?v=36");
+        const module = await import("../../vlm/GalleryVLMOverlay.js?v=37");
         [overlay] = module.initGalleryVLM({ autoStart: false, documentContext });
         window.addEventListener("gallery-image-changed", (event) =>
           overlay._setImage(event.detail.src, event.detail.name),

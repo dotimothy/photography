@@ -2220,7 +2220,7 @@ class GalleryVLMOverlay {
             };
             const containerObs = new MutationObserver(() => {
                 clearTimeout(fallbackTimer);
-                if (container.classList.contains('active')) {
+                if (container.classList.contains('active') && !this._isContactFrame()) {
                     // Expose the control immediately. iOS Safari can suppress the
                     // iframe load event or report about:blank while the slide-up
                     // transition is already visible.
@@ -2244,11 +2244,17 @@ class GalleryVLMOverlay {
         }
     }
 
+    _isContactFrame() {
+        // The parent can activate before the new frame's document is available.
+        return /\/contact\.html$/.test(new URL(this._iframeEl.src, location.href).pathname);
+    }
+
     _onIframeLoad() {
         this._detachIframeObservers();
         let doc;
         try { doc = this._iframeEl?.contentDocument; } catch (_) { return; } // cross-origin guard
-        if (!doc || doc.location.href === 'about:blank' || doc.getElementById('ask-license')) {
+        if (!doc || doc.location.href === 'about:blank' || this._isContactFrame()
+            || doc.getElementById('contact-form') || doc.getElementById('ask-license')) {
             this._clearImage();
             return;
         }
