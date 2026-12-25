@@ -64,7 +64,7 @@ h1 {
     letter-spacing: -.035em;
     text-shadow: 0 3px 28px #071120;
 }
-h1 span { display: block; color: var(--accent); }
+h1 .heading-accent { display: block; color: var(--accent); }
 .form-intro {
     font-size: clamp(.95rem, 1.15vw, 1.04rem);
     line-height: 1.65;
@@ -253,7 +253,7 @@ progress::-moz-progress-bar { background: var(--accent); }
     .contact-nav { padding-bottom: 1.6rem; }
     .contact-signature { width: min(39%, 8rem); }
     h1 { font-size: clamp(1.8rem, 8.2vw, 3.7rem); margin-bottom: 1.6rem; }
-    h1 span { display: inline; }
+    h1 .heading-accent { display: inline; }
     .location { font-size: .7rem; margin: 0 0 .65rem; }
     body::before { background-size: cover, cover, cover; background-position: center, center, 36% 35%; height: 34rem; }
 }
@@ -279,6 +279,14 @@ progress::-moz-progress-bar { background: var(--accent); }
     #inquiry-result { width: calc(100% + 1.5rem); margin-inline: -.75rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
+    h1 .typing-cursor {
+        display: inline-block;
+        width: 0;
+        height: .9em;
+        vertical-align: -.06em;
+        border-left: 2px solid #00e5ff;
+        margin-right: -2px;
+    }
     .inquiry-panel, .inquiry-branch, .inquiry-extras[open] > div { animation: contact-fade .22s ease-out; }
     @keyframes contact-fade { from { opacity: 0; translate: 0 4px; } }
 }
