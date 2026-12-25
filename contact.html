@@ -5,72 +5,220 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080c14">
     <title>Contact | TheDoShoots</title>
-    <link rel="stylesheet" href="./assets/css/contact.css">
-    <script src="./assets/js/typed-heading.js" defer></script>
-    <script src="./assets/js/contact.js" defer></script>
+    <link rel="stylesheet" href="./assets/css/contact.css?v=contact5">
+    <script src="./assets/js/contact.js?v=contact4" defer></script>
     <link rel="stylesheet" href="./assets/css/hand-controls.css">
     <script type="module" src="./assets/js/gallery-hand-controls.js"></script>
     <script data-goatcounter="https://thedoshoots.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+    <link rel="stylesheet" href="./assets/css/booking.css?v=booking9">
+    <script src="./assets/js/booking.js?v=booking9" defer></script>
 </head>
 <body>
-    <a class="contact-control" id="portfolio-return" href="./index.html" target="_top" title="Back To Portfolio" aria-label="Back To Portfolio">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
-        Back To Portfolio
-    </a>
-    <main>
-        <div class="contact-layout">
-            <header>
-                <img src="./assets/watermark.png" alt="TheDoShoots" class="contact-signature" width="1615" height="600">
-                <h1>Let’s Create Together</h1>
-            </header>
-            <div class="inquiry-panel">
-                <form id="contact-form" class="contact-form" aria-label="Photography Inquiry Form"
-                    action="https://docs.google.com/forms/d/e/1FAIpQLScDb_rED6Yhch5NyzGZmKO_rNjGK6y7ZpfOf2-mS-5jS5yRuA/formResponse" method="post" target="inquiry-result">
-                    <label>Name
-                        <input name="entry.2005620554" autocomplete="name" required>
-                    </label>
-                    <label>Email
-                        <input type="email" name="entry.1045781291" autocomplete="email" required>
-                    </label>
-                    <label>Type Of Inquiry
-                        <select name="entry.265513338" id="inquiry-kind" required>
-                            <option value="">Select An Inquiry Type</option>
-                            <option>Photoshoot (San Jose, CA)</option>
-                            <option>Photo Editing</option>
-                            <option>Website Design</option>
-                            <option>Advice</option>
-                            <option value="__other_option__">Other</option>
+    <div class="contact-nav">
+        <img src="./assets/watermark.png" alt="TheDoShoots" class="contact-signature" width="1615" height="600">
+        <a class="contact-control" id="portfolio-return" href="./index.html" target="_top" title="Back To Portfolio" aria-label="Back To Portfolio">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+            Back To Portfolio
+        </a>
+    </div>
+    <main class="contact-layout">
+        <header>
+            <p class="location"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>San Jose, California</p>
+            <h1>Let’s Create <span>Together</span></h1>
+        </header>
+        <div class="inquiry-panel">
+            <form id="contact-form" class="contact-form" aria-label="Photography Inquiry Form"
+                action="https://docs.google.com/forms/d/e/1FAIpQLScDb_rED6Yhch5NyzGZmKO_rNjGK6y7ZpfOf2-mS-5jS5yRuA/viewform" method="get" target="_blank" rel="noreferrer">
+                <div class="full-row inquiry-progress">
+                    <h2>Start An Inquiry</h2>
+                    <label for="inquiry-progress">Required * <span id="required-count">0 of 3</span></label>
+                    <progress id="inquiry-progress" max="3" value="0"></progress>
+                </div>
+                <label>Name
+                    <input placeholder="Your name" name="entry.2005620554" required autocomplete="name">
+                </label>
+                <label>Email
+                    <input placeholder="you@example.com" name="entry.1045781291" required type="email" autocomplete="email">
+                </label>
+                <label>Phone Number <span>(Optional)</span>
+                    <input placeholder="(555) 000-0000" name="entry.1166974658" type="tel" autocomplete="tel">
+                </label>
+                <label>Type Of Inquiry
+                    <select name="entry.265513338" required id="inquiry-kind">
+                        <option value="">Select An Inquiry Type</option>
+                        <option>Photoshoot (San Jose, CA)</option>
+                        <option>Photo Editing</option>
+                        <option>Website Design</option>
+                        <option>Advice</option>
+                        <option value="__other_option__">Other</option>
+                    </select>
+                </label>
+                <label class="full-row" id="other-inquiry" hidden>Other Inquiry Type
+                    <input name="entry.265513338.other_option_response" placeholder="For example, prints" disabled>
+                </label>
+                <fieldset class="full-row inquiry-branch" data-kind="Photoshoot (San Jose, CA)" hidden disabled>
+                    <legend>Photoshoot Details</legend>
+                    <p class="full-row inquiry-note">Your preferred date is a request. I’ll confirm availability and pricing separately.</p>
+                    <label>Session Type
+                        <select name="entry.1273134022" required>
+                            <option value="">Select A Session Type</option>
+                            <option>Portraits</option>
+                            <option>Graduation</option>
+                            <option>Couples</option>
+                            <option>Family</option>
+                            <option>Events</option>
+                            <option>Automotive</option>
+                            <option>Professional Headshots</option>
+                            <option>Other</option>
                         </select>
                     </label>
-                    <label>Phone Number <span>(Optional)</span>
-                        <input type="tel" name="entry.1166974658" autocomplete="tel">
+                    <label>Preferred Location
+                        <input name="entry.2128400880" required>
                     </label>
-                    <label class="full-row" id="other-inquiry" hidden>Other Inquiry Type
-                        <input name="entry.265513338.other_option_response" disabled>
+                    <label>Preferred Time
+                        <select name="entry.1426644540">
+                            <option value="">Select (Optional)</option>
+                            <option>Morning</option>
+                            <option>Afternoon</option>
+                            <option>Golden Hour</option>
+                            <option>Evening</option>
+                            <option>Flexible</option>
+                        </select>
                     </label>
-                    <label class="full-row">How Can I Help You?
-                        <textarea name="entry.839337160" rows="4" required></textarea>
+                    <label>Number Of Participants
+                        <input name="entry.1093411399" inputmode="numeric">
                     </label>
-                    <div class="contact-actions full-row">
-                        <button class="contact-control" type="submit">Send Inquiry</button>
+                    <label>Preferred Date
+                        <input name="entry.1757351339" type="date">
+                    </label>
+                    <label>Alternative Date
+                        <input name="entry.2103609511" type="date">
+                    </label>
+                    <label class="full-row">Estimated Budget
+                        <select name="entry.465858987">
+                            <option value="">Select (Optional)</option>
+                            <option>Under $100</option>
+                            <option>$100–$250</option>
+                            <option>$250–$500</option>
+                            <option>$500–$1,000</option>
+                            <option>$1,000+</option>
+                            <option>Flexible / Unsure</option>
+                        </select>
+                    </label>
+                </fieldset>
+                <fieldset class="full-row inquiry-branch" data-kind="Photo Editing" hidden disabled>
+                    <legend>Photo Editing</legend>
+                    <label>Type Of Editing Needed
+                        <input name="entry.356648441" required>
+                    </label>
+                    <label>Approximate Number Of Photos
+                        <input name="entry.585221672" required inputmode="numeric">
+                    </label>
+                    <label>Preferred Editing Style
+                        <input name="entry.1673994101">
+                    </label>
+                    <label>Desired Completion Date
+                        <input name="entry.1828245316" type="date">
+                    </label>
+                    <label class="full-row">Estimated Budget
+                        <input name="entry.1744879474">
+                    </label>
+                </fieldset>
+                <fieldset class="full-row inquiry-branch" data-kind="Website Design" hidden disabled>
+                    <legend>Website Design</legend>
+                    <label>Type Of Website
+                        <input name="entry.1595699733" required>
+                    </label>
+                    <label>Features Needed
+                        <input name="entry.1678801728" required>
+                    </label>
+                    <label>Existing Website URL
+                        <input name="entry.897213255" inputmode="url">
+                    </label>
+                    <label>Desired Launch Date
+                        <input name="entry.1639249358" type="date">
+                    </label>
+                    <label class="full-row">Estimated Budget
+                        <input name="entry.1698204270">
+                    </label>
+                </fieldset>
+                <fieldset class="full-row inquiry-branch" data-kind="Advice" hidden disabled>
+                    <legend>Advice</legend>
+                    <label class="full-row">What Would You Like Help With?
+                        <textarea name="entry.1891019605" required rows="2"></textarea>
+                    </label>
+                    <label>Topic Of Interest
+                        <input name="entry.1942060109">
+                    </label>
+                    <label>Current Experience Level
+                        <input name="entry.1540611486">
+                    </label>
+                </fieldset>
+                <fieldset class="full-row inquiry-branch" data-kind="__other_option__" hidden disabled>
+                    <legend>Other Inquiry</legend>
+                    <label class="full-row">Please Describe Your Inquiry
+                        <textarea name="entry.1129953889" required rows="4"></textarea>
+                    </label>
+                </fieldset>
+                <details class="full-row inquiry-extras">
+                    <summary>Additional Information (Optional)</summary>
+                    <div>
+                        <label class="full-row"><span id="help-prompt">How Can I Help You?</span>
+                            <textarea name="entry.839337160" rows="2"></textarea>
+                        </label>
+                        <label class="full-row">Inspiration Or Reference Links
+                            <textarea name="entry.573780246" rows="2"></textarea>
+                        </label>
+                        <label>Preferred Contact Method
+                            <select name="entry.1745300604">
+                                <option value="">Select (Optional)</option>
+                                <option>Email</option>
+                                <option>Text</option>
+                                <option>Phone</option>
+                            </select>
+                        </label>
+                        <label>How Did You Hear About Me?
+                            <select name="entry.445296389" id="referral-source">
+                                <option value="">Select (Optional)</option>
+                                <option>Instagram</option>
+                                <option>YouTube</option>
+                                <option>Google</option>
+                                <option>Friend Or Referral</option>
+                                <option>Previous Client</option>
+                                <option value="__other_option__">Other</option>
+                            </select>
+                        </label>
+                        <label class="full-row" id="other-referral" hidden>Other Referral Source
+                            <input name="entry.445296389.other_option_response" disabled>
+                        </label>
                     </div>
-                </form>
-                <p id="inquiry-status" role="status"></p>
-                <details class="inquiry-receipt" hidden>
-                    <summary>View Google Forms Response</summary>
-                    <iframe id="inquiry-result" name="inquiry-result" title="Google Forms Response"></iframe>
                 </details>
-            </div>
-            <div class="form-intro">
-                <p><strong>Hey Bay Area!</strong> Welcome to TheDoShoots, where I, Timothy, showcase my passion for my hobby in photography. Aside from my main career in engineering, I often like to partake in photographing a wide variety of beautiful scenes.</p>
-                <p>From taking portraits of animals and landscapes of the night sky, to meticulously editing images, and integrating them onto websites, I was able to bring my vision to life. Just fill out the form, and let's create something awesome together!</p>
-            </div>
+                <p class="full-row inquiry-note">Review your answers in Google Forms, then select Submit. Keep the prefilled link private.</p>
+                <div class="contact-actions full-row">
+                    <button class="contact-control" type="submit">Review Inquiry <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+                    <a class="contact-control" data-booking href="https://calendly.com/thedoshoots/30min" target="_blank" rel="noopener" title="Book A Call" aria-label="Book A Call"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>Book A Call</a>
+                </div>
+            </form>
+            <section id="inquiry-review" aria-labelledby="review-heading" hidden>
+                <h2 id="review-heading" tabindex="-1">Review Your Inquiry</h2>
+                <p>Check your answers below. Select Next to review each section, then Submit on the last page. Keep the prefilled link private.</p>
+                <div class="contact-actions">
+                    <button type="button" class="contact-control" id="edit-inquiry">Edit Inquiry</button>
+                    <a class="contact-control" id="review-tab" target="_blank" rel="noreferrer">Open In A New Tab</a>
+                </div>
+                <iframe id="inquiry-result" referrerpolicy="no-referrer" title="Review And Submit Your Inquiry"></iframe>
+            </section>
+            <noscript><a href="https://docs.google.com/forms/d/e/1FAIpQLScDb_rED6Yhch5NyzGZmKO_rNjGK6y7ZpfOf2-mS-5jS5yRuA/viewform">Complete The Inquiry In Google Forms</a></noscript>
+        </div>
+        <div class="form-intro">
+            <p><strong>Hey Bay Area!</strong> Welcome to TheDoShoots, where I, Timothy, showcase my passion for my hobby in photography. Aside from my main career in engineering, I often like to partake in photographing a wide variety of beautiful scenes.</p>
+            <p>From taking portraits of animals and landscapes of the night sky, to meticulously editing images, and integrating them onto websites, I was able to bring my vision to life. Just fill out the form, and let's create something awesome together!</p>
         </div>
         <section class="email-section" aria-labelledby="email-heading">
             <h2 id="email-heading">Contact By Email</h2>
             <div class="contact-actions">
                 <a class="contact-control" id="contact-mail" href="mailto:contact@thedoshoots.me"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg><span id="contact-address">contact@thedoshoots.me</span></a>
-                <button class="contact-control" id="contact-copy" type="button" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg>Copy Address</button>
+                <button class="contact-control" id="contact-copy" type="button" hidden title="Copy Address" aria-label="Copy Address"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button>
             </div>
             <p class="contact-status" id="contact-status" role="status"></p>
             <nav class="contact-actions contact-socials" aria-label="Social Links">

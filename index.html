@@ -1227,6 +1227,12 @@
         transform: translateY(0) translateZ(0);
     }
 
+    .iframe-container:has(#exhibit-iframe[data-booking-open]) {
+        right: 0;
+        z-index: 6000;
+    }
+    .iframe-container:has(#exhibit-iframe[data-booking-open]) .close-iframe { display: none; }
+
     #exhibit-iframe {
         flex: 1 1 auto;
         min-width: 0;
