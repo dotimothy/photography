@@ -1,6 +1,7 @@
 // Load Calendly on demand and keep the selected time when reopening.
 const bookingLink = document.querySelector('[data-booking]');
-if (bookingLink && window.HTMLDialogElement?.prototype.showModal) {
+const inquiryForm = bookingLink?.closest('#contact-form');
+if (bookingLink && (inquiryForm || window.HTMLDialogElement?.prototype.showModal)) {
     const externalUrl = bookingLink.href;
     let syncRequest;
     const inquiry = document.getElementById('inquiry-kind');
@@ -31,7 +32,7 @@ if (bookingLink && window.HTMLDialogElement?.prototype.showModal) {
         syncRequest?.();
         bookingLink.href = bookingUrl();
     });
-    bookingLink.setAttribute('aria-haspopup', 'dialog');
+    if (!inquiryForm) bookingLink.setAttribute('aria-haspopup', 'dialog');
     bookingLink.addEventListener('click', event => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
@@ -39,7 +40,24 @@ if (bookingLink && window.HTMLDialogElement?.prototype.showModal) {
         openBooking();
     });
     const host = window.frameElement?.id === 'exhibit-iframe' ? window.frameElement : null;
+    function switchPanel(outgoing, incoming) {
+        outgoing.hidden = true;
+        incoming.hidden = false;
+        if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+
+        const offset = incoming === inquiryForm ? -12 : 12;
+        incoming.animate?.([
+            { opacity: 0, transform: `translateY(${offset}px)` },
+            { opacity: 1, transform: 'translateY(0)' },
+        ], { duration: 280, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+    }
     function show(dialog) {
+        if (inquiryForm) {
+            switchPanel(inquiryForm, dialog);
+            dialog.querySelector('h2').focus({ preventScroll: true });
+            if (dialog.getBoundingClientRect().top < 0) dialog.scrollIntoView({ block: 'start' });
+            return;
+        }
         if (dialog.matches(':modal')) return;
         dialog.showModal();
         host?.setAttribute('data-booking-open', '');
@@ -47,14 +65,14 @@ if (bookingLink && window.HTMLDialogElement?.prototype.showModal) {
     if (standalone) openBooking();
 
     function openBooking() {
-        const existing = document.querySelector('.booking-dialog');
+        const existing = document.querySelector('.booking-dialog, .booking-inline');
         if (existing) {
             show(existing);
             return;
         }
 
-        const dialog = document.createElement('dialog');
-        dialog.className = 'booking-dialog';
+        const dialog = document.createElement(inquiryForm ? 'section' : 'dialog');
+        dialog.className = inquiryForm ? 'booking-inline' : 'booking-dialog';
         dialog.setAttribute('aria-labelledby', 'booking-title');
         dialog.innerHTML = `
             <div class="booking-bar">
@@ -82,15 +100,54 @@ if (bookingLink && window.HTMLDialogElement?.prototype.showModal) {
             tab.href = url;
             tab.title = label;
             tab.setAttribute('aria-label', label);
-            tab.textContent = label + ' ↗';
+            tab.textContent = inquiryForm ? '↗' : label + ' ↗';
         }
         function resetTab() {
             tab.hidden = standalone;
             setTab(bookingLink.href, 'Open In A New Tab');
         }
         const close = dialog.querySelector('.booking-close');
-        close.addEventListener('click', () => dialog.close());
+        if (inquiryForm) {
+            const title = dialog.querySelector('h2');
+            title.tabIndex = -1;
+            dialog.querySelector('.booking-bar').after(title);
+            dialog.querySelector('.booking-request small').textContent = 'Changing type resets your selection.';
+            close.removeAttribute('autofocus');
+            close.textContent = close.title = 'Back To Inquiry';
+            close.setAttribute('aria-label', close.title);
+            close.className = 'contact-control booking-back';
+            tab.before(close);
+            close.addEventListener('click', () => {
+                switchPanel(dialog, inquiryForm);
+                bookingLink.focus({ preventScroll: true });
+                bookingLink.scrollIntoView({ block: 'nearest' });
+            });
+        } else {
+            close.addEventListener('click', () => dialog.close());
+        }
         const widget = dialog.querySelector('.calendly-inline-widget');
+        let loading;
+        let loadingTimeout;
+        function setLoading(active) {
+            if (!loading) return;
+            clearTimeout(loadingTimeout);
+            loading.hidden = !active;
+            // Keep the calendar usable if the widget never signals readiness.
+            if (active) loadingTimeout = setTimeout(() => { loading.hidden = true; }, 8000);
+        }
+        if (inquiryForm) {
+            widget.dataset.resize = 'true';
+            loading = document.createElement('div');
+            loading.className = 'booking-loading';
+            loading.setAttribute('role', 'status');
+            loading.textContent = 'Loading available times…';
+            widget.before(loading);
+            window.addEventListener('message', event => {
+                if (event.origin !== new URL(externalUrl).origin ||
+                    event.source !== widget.querySelector('iframe')?.contentWindow) return;
+                if (event.data?.event === 'calendly.event_type_viewed') setLoading(false);
+            });
+        }
         const type = dialog.querySelector('select');
         for (const [value, name] of types) type.add(new Option(name, value));
         type.value = selected;
@@ -110,7 +167,8 @@ if (bookingLink && window.HTMLDialogElement?.prototype.showModal) {
                 const url = new URL(frame.src);
                 if (selected) url.searchParams.set('a1', schedule.searchParams.get('a1'));
                 else url.searchParams.delete('a1');
-                frame.src = url.href;
+                setLoading(true);
+                frame.src = url.href.replaceAll('+', '%20');
             }
         }
         syncRequest = () => {
@@ -121,25 +179,30 @@ if (bookingLink && window.HTMLDialogElement?.prototype.showModal) {
         updateRequest();
         dialog.querySelector('.booking-refresh').addEventListener('click', () => {
             const frame = widget.querySelector('iframe');
-            if (frame) frame.src = frame.src;
-            else if (widget.dataset.failed) loadWidget();
+            if (frame) {
+                setLoading(true);
+                frame.src = frame.src;
+            } else if (widget.dataset.failed) loadWidget();
         });
-        if (host) {
+        if (host && !inquiryForm) {
             const restore = () => host.removeAttribute('data-booking-open');
             dialog.addEventListener('close', restore);
             window.addEventListener('pagehide', restore);
         }
-        document.body.append(dialog);
+        if (inquiryForm) inquiryForm.after(dialog);
+        else document.body.append(dialog);
         show(dialog);
 
         function loadWidget() {
             resetTab();
+            setLoading(true);
             delete widget.dataset.failed;
             widget.replaceChildren();
             const script = document.createElement('script');
             script.src = 'https://assets.calendly.com/assets/external/widget.js';
             script.async = true;
             script.onerror = () => {
+                setLoading(false);
                 script.remove();
                 widget.dataset.failed = 'true';
                 tab.hidden = false;

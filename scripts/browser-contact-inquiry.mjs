@@ -27,12 +27,20 @@ try {
         const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 900, isMobile: width < 900, reducedMotion: 'reduce', serviceWorkers: 'block' });
         page.setDefaultTimeout(5000);
         const unexpected = [];
+        let widgetLoads = 0;
         await page.route('**/*', route => {
             const request = route.request();
             const url = new URL(request.url());
             if (request.method() !== 'GET' || url.pathname.includes('/formResponse')) {
                 unexpected.push(url.pathname);
                 return route.abort();
+            }
+            if (url.href === 'https://assets.calendly.com/assets/external/widget.js') {
+                widgetLoads++;
+                return route.fulfill({ contentType: 'application/javascript', body: `
+                    const widget = document.querySelector('.calendly-inline-widget');
+                    widget.append(document.createElement('iframe'));
+                ` });
             }
             if (url.origin + url.pathname === respondent) {
                 return route.fulfill({ contentType: 'text/html', body: '<p>Review</p>' });
@@ -199,12 +207,44 @@ try {
         await page.locator('#edit-inquiry').click();
         await page.locator('.inquiry-extras summary').click();
         assert.equal(await input(839337160).isVisible(), false);
-        await page.locator('[data-booking]').click();
-        await page.locator('dialog:modal').waitFor();
-        await page.locator('.booking-close').click();
+        const book = page.locator('[data-booking]');
+        const calendar = page.locator('.inquiry-panel .booking-inline');
+        const back = calendar.getByRole('button', { name: 'Back To Inquiry' });
+        const motion = width === 1280 || width === 375;
+        if (motion) await page.emulateMedia({ reducedMotion: 'no-preference' });
+        const transitions = await page.evaluateHandle(() => {
+            const panels = [];
+            const container = document.querySelector('.inquiry-panel');
+            new MutationObserver(() => {
+                for (const panel of container.querySelectorAll('.booking-inline, #contact-form')) {
+                    if (!panel.hidden && panel.getAnimations().length) panels.push(panel.className);
+                }
+            }).observe(container, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+            return panels;
+        });
+        assert.equal(widgetLoads, 0);
+        await book.click();
+        await calendar.locator('iframe').waitFor();
+        assert.equal(await form.isVisible(), false);
+        assert.equal(await page.locator('dialog:modal').count(), 0);
+        assert.equal(await calendar.locator('select').inputValue(), 'photoshoot');
+        const schedule = new URL(await calendar.locator('.calendly-inline-widget').getAttribute('data-url'));
+        // Calendly includes the host photo in its event details.
+        assert.equal(schedule.searchParams.has('hide_event_type_details'), false);
+        assert.equal(await calendar.locator('.calendly-inline-widget').getAttribute('data-resize'), 'true');
+        assert.equal(schedule.searchParams.get('a1'), 'Request type: ' + paths[0][0]);
+        await calendar.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        await checkLayout();
+        await back.click();
+        assert.deepEqual(await transitions.jsonValue(), motion ? ['booking-inline', 'contact-form'] : []);
+        assert.equal(await calendar.isVisible(), false);
+        assert.equal(await book.evaluate(el => document.activeElement === el), true);
+        await book.click();
+        await back.click();
+        assert.equal(widgetLoads, 1);
         assert.equal(await input(1757351339).inputValue(), '2028-02-29');
         assert.deepEqual(unexpected, []);
-        console.log(width + 'px: validation, branch isolation, draft retention, dates and Other prefill passed');
+        console.log(width + 'px: validation, branch isolation, draft retention, dates and Other prefill and inline booking passed');
         await page.close();
     }
 } finally {

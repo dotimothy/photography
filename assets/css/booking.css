@@ -101,3 +101,85 @@ html:has(.booking-dialog:modal) { overflow: hidden; }
     .booking-calendar { flex: none; height: calc(100dvh - 60px); }
     .booking-bar { position: sticky; top: 0; background: #080f1d; z-index: 1; }
 }
+
+.booking-inline {
+    scroll-margin-top: 1rem;
+    border-radius: inherit;
+    overflow: hidden;
+    --inset: clamp(1rem, 4cqi, 1.6rem);
+    padding: .5rem var(--inset) var(--inset);
+}
+.booking-inline .booking-bar {
+    position: static;
+    gap: .35rem;
+    background: transparent;
+    padding: 0;
+}
+.booking-inline .booking-back {
+    display: inline-flex;
+    flex: 0 1 auto;
+    margin-right: auto;
+    padding: 0;
+    color: var(--accent);
+    font: 500 .9rem Roboto, sans-serif;
+    border: none;
+}
+.booking-back::before { content: '←' / ''; }
+.booking-inline .booking-bar a:not([hidden]) {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    text-decoration: none;
+    font-size: 1.4rem;
+}
+.booking-inline .booking-bar button { background: transparent; border: 0; }
+.booking-inline .booking-bar :is(button, a):hover { color: white; }
+.booking-inline h2 { margin: .5rem 0 1rem; font-size: 1.35rem; }
+.booking-inline .booking-request {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0;
+    gap: .4rem .8rem;
+    background: transparent;
+    border: 0;
+}
+.booking-inline .booking-request small { grid-column: 1 / -1; text-align: right; }
+.booking-inline .booking-calendar {
+    position: relative;
+    height: auto;
+    margin-top: 1rem;
+    border-radius: 1rem;
+    overflow: hidden;
+}
+.booking-inline .calendly-inline-widget { height: 38rem; min-height: 30rem; }
+.booking-inline .calendly-inline-widget[data-failed] {
+    height: auto;
+    min-height: 0;
+    padding: 2rem 1rem;
+    box-sizing: border-box;
+}
+.booking-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    background: #101e30;
+    color: var(--muted);
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .booking-calendar:has(.booking-loading[hidden]) .calendly-inline-widget {
+        animation: booking-reveal .25s ease-out;
+    }
+    @keyframes booking-reveal { from { opacity: 0; } }
+}
+@container (max-width: 23rem) {
+    .booking-inline .booking-request { grid-template-columns: minmax(0, 1fr); }
+    .booking-inline .booking-request small { text-align: left; }
+    .booking-inline .booking-calendar { margin-inline: min(0px, 50% - 160px); }
+}
+@media (max-width: 23rem) {
+    .inquiry-panel:has(.booking-inline:not([hidden])) { margin-inline: calc(-1 * var(--gutter)); }
+}
