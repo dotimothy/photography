@@ -69,6 +69,12 @@ Serve the generated `build/` directory with your local web server. Each collecti
 
 Run `python preparePortfolio.py --help` for all options. Run the unit tests with `python -X utf8 -m unittest discover -s tests`.
 
+### Automatic gallery rebuilds
+
+[Watch Gallery For Changes](https://github.com/dotimothy/photography/actions/workflows/watch-gallery.yml) checks `dotimothy/gallery` on `main` every five minutes. It compares the latest commit with the [revision published with the portfolio](https://thedoshoots.me/gallery-revision.txt). If they differ and no deployment is pending, it starts the existing Pages workflow. Several changes between checks share one rebuild. A failed deployment leaves the published revision unchanged so the next check can retry.
+
+Use **Run Workflow** on the watcher to check immediately. GitHub can delay scheduled runs or disable them after 60 days of repository inactivity. See [GitHub’s schedule documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+
 ### Where to make changes
 
 | Path | Purpose |

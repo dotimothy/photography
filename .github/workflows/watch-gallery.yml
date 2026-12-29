@@ -1,0 +1,45 @@
+name: Watch Gallery For Changes
+
+on:
+  schedule:
+    - cron: '3-59/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency: watch-gallery
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Gallery Against The Published Site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # An active build may already include this revision. Recheck on the
+          # next run so a failed deployment never marks a change as published.
+          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-pages.yml --branch main \
+            --json status --jq 'any(.[]; .status != "completed")')
+          if [[ "$active" == true ]]; then
+            echo "A portfolio deployment is already pending."
+            exit 0
+          fi
+
+          latest=$(git ls-remote --exit-code https://github.com/dotimothy/gallery.git refs/heads/main | cut -f1)
+          published=$(curl -fsS --retry 2 --max-time 20 "https://thedoshoots.me/gallery-revision.txt?check=$GITHUB_RUN_ID")
+          if [[ ! "$latest" =~ ^[0-9a-f]{40}$ || ! "$published" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not identify both gallery revisions."
+            exit 1
+          fi
+          if [[ "$latest" == "$published" ]]; then
+            echo "Gallery is current at $published."
+            exit 0
+          fi
+
+          echo "Gallery changed from $published to $latest. Starting a portfolio rebuild."
+          gh workflow run deploy-pages.yml --repo "$GITHUB_REPOSITORY" --ref main
