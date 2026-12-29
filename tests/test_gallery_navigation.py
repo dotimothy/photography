@@ -33,8 +33,8 @@ class GalleryNavigationTests(unittest.TestCase):
                                   {'astronomy': {'photo': {}}}, str(root / 'portfolios'), str(template))
             for name in ['index.html', 'immersive.html']:
                 content = (root / 'portfolios/astronomy' / name).read_text(encoding='utf-8')
-                self.assertIn('href="../../index.html?mode=3d" target="_top"', content)
-                self.assertIn('<span class="portfolio-return-label">Back To Camera</span>', content)
+                self.assertIn('href="../../index.html?return=1" target="_top"', content)
+                self.assertIn('<span class="portfolio-return-label">Back To Portfolio</span>', content)
                 self.assertNotIn('Back to Camera', content)
                 for asset in ['css/portfolio-controls.css', 'css/gallery-return.css', 'js/gallery-return.js',
                               'js/gallery-layout.js', 'js/gallery-inspector.js']:

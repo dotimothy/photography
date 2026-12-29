@@ -2465,10 +2465,15 @@
             }
         });
 
-        // History navigation can revive the entire WebGL scene from the browser's
-        // back/forward cache. Reload once on restoration, not on ordinary tab focus.
+        // Rebuild a cached WebGL scene in the preferred view, even if the visitor
+        // changed Settings in another tab while this page was away.
         window.addEventListener('pageshow', (event) => {
-            if (event.persisted) resetCameraPage();
+            if (event.persisted) {
+                const url = new URL(location.href);
+                url.searchParams.set('return', '1');
+                url.searchParams.set('mode', state.is3D ? '3d' : '2d');
+                location.replace(url);
+            }
         });
 
         async function openPortfolioInspector() {
@@ -2491,9 +2496,7 @@
             window.PrintOrbit?.reset();
             if (cameraInspection) leaveCameraInspection(true);
             resetTween?.stop();
-            const url = new URL(location.href);
-            url.searchParams.set('mode', '3d');
-            history.replaceState(history.state, '', url);
+            setModeUrl(true);
             setCameraLensZoom(18, true);
             setCameraPan(0.5, 0.5);
             cameraAim.yaw = cameraAim.pitch = 0;
@@ -2536,10 +2539,15 @@
                 .onUpdate(draw).onComplete(settle).start();
         }
 
-        function resetCameraPage() {
+        function setModeUrl(is3D) {
             const url = new URL(location.href);
-            url.searchParams.set('mode', state.is3D ? '3d' : '2d');
+            url.searchParams.delete('return');
+            url.searchParams.set('mode', is3D ? '3d' : '2d');
             history.replaceState(history.state, '', url);
+        }
+
+        function resetCameraPage() {
+            setModeUrl(state.is3D);
             location.reload();
         }
 
@@ -2643,6 +2651,19 @@
             syncRenderingSettings();
         }
 
+        function modeKey() {
+            return phoneLayout.matches ? 'mode3dMobile' : 'mode3d';
+        }
+
+        function savedMode() {
+            const saved = localStorage.getItem(modeKey());
+            return saved === 'true' ? true : saved === 'false' ? false : null;
+        }
+
+        const entryParams = new URLSearchParams(location.search);
+        const returningHome = entryParams.has('return') ||
+            performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+
         function loadPreferences() {
             // WebGL feature detection: if unavailable, force 2D
             try {
@@ -2660,33 +2681,15 @@
                 return;
             }
 
-            // Reduced motion → prefer 2D fallback
-            if (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                state.is3D = false;
-                state.hasExplored = true;
-            }
-
-            // Explicit mode links take priority. Phones otherwise open the photo landing page.
-            const urlParams = new URLSearchParams(window.location.search);
-            const modeParam = urlParams.get('mode');
-
-            if (modeParam === '2d' || (phoneLayout.matches && modeParam !== '3d')) {
-                state.is3D = false;
-                state.hasExplored = true; // Skip intro for 2D start
-            } else if (modeParam === '3d') {
-                state.is3D = true;
-                state.hasExplored = false; // Show intro for 3D start
-            } else {
-                const saved3d = localStorage.getItem('mode3d');
-                if (saved3d !== null) {
-                    state.is3D = saved3d === 'true';
-                } else {
-                    state.is3D = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-                }
-            }
-            // Only reset hasExplored if 3D mode is active; otherwise keep the
-            // 2D-skip-intro flag set by feature-detect / reduced-motion / mode=2d.
-            state.hasExplored = !state.is3D || phoneLayout.matches;
+            // An explicit shared link can choose a view without changing Settings.
+            // On return the saved choice wins, with the previous view as fallback.
+            const mode = entryParams.get('mode');
+            const linkedMode = mode === '3d' ? true : mode === '2d' ? false : null;
+            const preferred = savedMode();
+            state.is3D = (returningHome ? preferred ?? linkedMode : linkedMode ?? preferred)
+                ?? (!phoneLayout.matches && !sceneMotionPreference.matches);
+            state.hasExplored = returningHome || !state.is3D || phoneLayout.matches;
+            if (returningHome) setModeUrl(state.is3D);
 
             // Saved Data Saver
             const savedSaver = localStorage.getItem('datasaver');
@@ -3453,7 +3456,7 @@
             });
 
             // Toggle Switches
-            setupToggle(els.toggles.mode3d, (val) => toggleMode(val));
+            setupToggle(els.toggles.mode3d, (val) => toggleMode(val, true));
             setupRenderingSettings();
             setupToggle(els.toggles.direct, (val) => { state.directLinks = val; updateUI(); });
             setupToggle(els.toggles.saver, (val) => {
@@ -4117,16 +4120,13 @@
         }
 
         // --- MODE SWITCHING ---
-        window.toggleMode = function (go3D) {
+        window.toggleMode = function (go3D, savePreference = false) {
             const firstVisit = go3D && !renderer;
             state.is3D = go3D;
             if (firstVisit && !prepareCamera()) return;
-            if (phoneLayout.matches) {
-                // Restore the selected view on browser Back without changing the desktop preference.
-                const url = new URL(location.href);
-                url.searchParams.set('mode', go3D ? '3d' : '2d');
-                history.replaceState(history.state, '', url);
-            } else localStorage.setItem('mode3d', go3D);
+            // Browse Photos and Camera are shortcuts. Only Settings changes the default.
+            if (savePreference) localStorage.setItem(modeKey(), String(go3D));
+            setModeUrl(go3D);
             switchMode(go3D);
             if (go3D && phoneLayout.matches && !lastCameraPhoto) showCameraPhoto(null, 'preview');
 
@@ -4152,9 +4152,7 @@
 
                 // If returning to 3D and haven't explored, show welcome
                 auroraArrival = state.hasExplored ? performance.now() : null;
-                if (!state.hasExplored) {
-                    els.welcome.classList.remove('hidden');
-                }
+                els.welcome.classList.toggle('hidden', state.hasExplored);
                 window.PrintOrbit?.activate();
                 requestAnimationFrame(showCameraHint);
                 animate();
@@ -4216,7 +4214,7 @@
             // Position camera based on exploration state
             if (state.hasExplored) {
                 const mobileDistance = Math.max(30, 44 * (innerHeight / innerWidth) / (844 / 390));
-                camera.position.set(0, 0, phoneLayout.matches ? -mobileDistance : 25);
+                camera.position.set(0, 0, phoneLayout.matches ? -mobileDistance : returningHome ? -28 : 25);
             } else {
                 // Establishing shot for the welcome screen: above and outside the belt of prints.
                 camera.position.set(-44, 30, 74);
@@ -6725,6 +6723,9 @@
 
         window.closeiFrame = function () {
             const overlay = els.iframeOverlay, token = ++navigationToken;
+            // A temporary view can differ from the mode chosen in Settings.
+            const preferred = savedMode();
+            if (state.hasExplored && preferred !== null && preferred !== state.is3D) toggleMode(preferred);
             // 1. Make background visible again BEFORE the overlay leaves
             els.mode3d.style.visibility = 'visible';
             els.mode2d.style.visibility = 'visible';
@@ -7033,7 +7034,7 @@
             const mobile = phoneLayout.matches;
             const directEntry = new URLSearchParams(location.search);
             // A fresh phone visit plays the intro over the 2D landing page.
-            const skipIntro = mobile ? directEntry.has('mode') || directEntry.has('settings') : !state.is3D;
+            const skipIntro = returningHome || (mobile ? directEntry.has('mode') || directEntry.has('settings') : !state.is3D);
             if (!replay && skipIntro) {
                 document.getElementById('space-intro').style.display = 'none';
                 return;

@@ -1,6 +1,5 @@
 // Back: the one top-left control on gallery pages, the immersive viewer and About.
-// It steps out one level at a time: zoomed photo -> photo -> gallery -> camera.
-// Without this script the link still works as a plain link to the camera.
+// It steps out one level at a time: zoomed photo -> photo -> gallery -> portfolio.
 (() => {
     const link = document.getElementById('portfolio-return');
     if (!link) return;
@@ -36,12 +35,18 @@
         return;
     }
 
-    let homeLabel = (label ? label.textContent : link.textContent).trim() || 'Back To Camera';
+    const mode = new URLSearchParams(location.search).get('mode');
+    let homeLabel = 'Back To Portfolio';
     if (host) {
         // Embedded pages return to the homepage that is already open behind them.
         root.classList.add('portfolio-embedded');
         homeLabel = 'Back To Main Page';
         link.href = link.href.split('?')[0];
+    } else if (mode === '2d' || mode === '3d') {
+        // The homepage uses this view only when there is no saved preference.
+        const home = new URL(link.href);
+        home.searchParams.set('mode', mode);
+        link.href = home.href;
     }
     if (host === 'home') {
         // The homepage parks its frame-rate readout in its bottom-left corner, over this page.
@@ -80,7 +85,7 @@
 
     const levels = { viewer: 'Back To Gallery', immersive: 'Back To Photo' };
     const stepsBack = () => (levels[root.dataset.galleryState] ? document.getElementById('exitViewer') : null);
-    const returnsTo2D = host === 'home' && new URLSearchParams(location.search).get('mode') === '2d';
+    const returnsTo2D = host === 'home' && mode === '2d';
     if (returnsTo2D) {
         const icon = document.createElement('span');
         icon.className = 'portfolio-home-icon';

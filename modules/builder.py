@@ -69,10 +69,10 @@ def add_gallery_return_navigation(content):
     # Return the immersive viewer's clamped scale change to the hand controller.
     content = content.replace('state.scale = newScale;\n            constrainAndRender();\n        }',
                               'state.scale = newScale;\n            constrainAndRender();\n            return newScale / oldScale;\n        }', 1)
-    link = ('<a id="portfolio-return" href="../../index.html?mode=3d" target="_top">'
+    link = ('<a id="portfolio-return" href="../../index.html?return=1" target="_top">'
             '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" '
             'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>'
-            '<span class="portfolio-return-label">Back To Camera</span></a>')
+            '<span class="portfolio-return-label">Back To Portfolio</span></a>')
     return _inject_gallery_markup(content, 'id="portfolio-return"', link, False)
 
 

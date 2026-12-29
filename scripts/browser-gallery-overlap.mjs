@@ -397,7 +397,7 @@ try {
             const options = { size, mode: 'direct' };
             await page.goto(`${base}/portfolios/${gallery}/immersive.html`, { waitUntil: 'domcontentloaded' });
             await audit(page, 'immersive empty', options);
-            assert.ok(await page.getByRole('link', { name: 'Back To Camera' }).isVisible());
+            assert.ok(await page.getByRole('link', { name: 'Back To Portfolio' }).isVisible());
             await page.goto(`${base}/portfolios/${gallery}/immersive.html?img=${encodeURIComponent('../../assets/photographer.jpg')}&meta_model=Test`, { waitUntil: 'domcontentloaded' });
             await page.waitForFunction(() => document.getElementById('target-image').naturalWidth > 0);
             await page.mouse.move(size.width / 2, size.height / 2);

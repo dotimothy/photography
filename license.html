@@ -312,7 +312,7 @@
 </head>
 
 <body>
-    <a id="portfolio-return" href="./index.html?mode=3d" target="_top" aria-label="Back To Camera" title="Back To Camera"><i class="fas fa-arrow-left" aria-hidden="true"></i></a>
+    <a id="portfolio-return" href="./index.html?return=1" target="_top" aria-label="Back To Portfolio" title="Back To Portfolio"><i class="fas fa-arrow-left" aria-hidden="true"></i></a>
 
     <div class="container">
         <div class="header">
@@ -484,7 +484,10 @@
             handStyles.href = home + 'assets/css/hand-controls.css';
             document.head.append(handStyles);
             import(home + 'assets/js/gallery-hand-controls.js');
-            back.href = home + 'index.html?mode=3d';
+            const destination = new URL(home + 'index.html?return=1', location.href);
+            const mode = new URLSearchParams(location.search).get('mode');
+            if (mode === '2d' || mode === '3d') destination.searchParams.set('mode', mode);
+            back.href = destination.href;
             const watermark = document.querySelector('.license-watermark');
             if (watermark) watermark.src = home + 'assets/watermark.png';
             const download = document.getElementById('download-license');

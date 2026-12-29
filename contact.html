@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080c14">
     <title>Contact | TheDoShoots</title>
-    <link rel="stylesheet" href="./assets/css/contact.css?v=contact12">
+    <link rel="stylesheet" href="./assets/css/contact.css?v=contact13">
     <script src="./assets/js/typed-heading.js?v=2" defer></script>
-    <script src="./assets/js/contact.js?v=contact11" defer></script>
+    <script src="./assets/js/contact.js?v=contact12" defer></script>
     <link rel="stylesheet" href="./assets/css/hand-controls.css">
     <script type="module" src="./assets/js/gallery-hand-controls.js"></script>
     <script data-goatcounter="https://thedoshoots.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
@@ -17,7 +17,7 @@
 <body>
     <div class="contact-nav">
         <img src="./assets/watermark.png" alt="TheDoShoots" class="contact-signature" width="1615" height="600">
-        <a class="contact-control" id="portfolio-return" href="./index.html" target="_top" title="Back To Portfolio" aria-label="Back To Portfolio">
+        <a class="contact-control" id="portfolio-return" href="./index.html?return=1" target="_top" title="Back To Portfolio" aria-label="Back To Portfolio">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
             Back To Portfolio
         </a>
@@ -259,12 +259,17 @@
                     </details>
                     <details id="inquiry-review">
                         <summary>Review Answers</summary>
-                        <dl id="inquiry-summary"></dl>
+                        <dl id="inquiry-summary" class="inquiry-answers"></dl>
                     </details>
                 </div>
-                <p class="full-row inquiry-note" role="status" id="send-status"></p>
+                <p class="full-row inquiry-note" role="status" id="send-status" tabindex="-1"></p>
+                <section class="full-row" id="submission-preview" aria-labelledby="preview-heading" hidden>
+                    <h3 id="preview-heading">Your Inquiry</h3>
+                    <dl class="inquiry-answers"></dl>
+                </section>
                 <div class="contact-actions full-row">
                     <button class="contact-control" id="send-inquiry" type="submit"><span>Submit Inquiry</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+                    <button class="contact-control" id="edit-inquiry" type="button" hidden>Edit Inquiry</button>
                     <a class="contact-control" data-booking href="https://calendly.com/thedoshoots/30min" target="_blank" rel="noopener" title="Book A Call" aria-label="Book A Call"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>Book A Call</a>
                 </div>
             </form>

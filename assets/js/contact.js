@@ -63,6 +63,10 @@ if (frameBack) {
         event.preventDefault();
         frameBack.click();
     });
+} else if (['2d', '3d'].includes(params.get('mode'))) {
+    const home = new URL(returnLink.href);
+    home.searchParams.set('mode', params.get('mode'));
+    returnLink.href = home.href;
 }
 
 const form = document.getElementById('contact-form');
@@ -79,9 +83,12 @@ const progress = document.getElementById('inquiry-progress');
 const count = document.getElementById('required-count');
 const review = document.getElementById('inquiry-review');
 const summary = document.getElementById('inquiry-summary');
+const submissionPreview = document.getElementById('submission-preview');
+const submittedAnswers = submissionPreview.querySelector('dl');
 const confirmation = document.getElementById('inquiry-confirmation');
 const sendStatus = document.getElementById('send-status');
 const send = document.getElementById('send-inquiry');
+const edit = document.getElementById('edit-inquiry');
 const sendLabel = send.querySelector('span');
 
 function toggleWriteIn(select, label) {
@@ -204,7 +211,17 @@ function updateInquiry() {
     if (review.open) reviewAnswers();
 }
 
-form.addEventListener('input', () => { sendStatus.textContent = ''; });
+form.addEventListener('input', () => {
+    sendStatus.textContent = '';
+    send.hidden = false;
+    edit.hidden = true;
+    submissionPreview.hidden = true;
+    submittedAnswers.replaceChildren();
+});
+edit.addEventListener('click', () => {
+    form.querySelector('input').focus({ preventScroll: true });
+    form.scrollIntoView({ block: 'start' });
+});
 review.addEventListener('toggle', () => {
     if (review.open) reviewAnswers();
     else summary.replaceChildren();
@@ -228,8 +245,13 @@ function collectAnswers() {
 }
 
 function reviewAnswers() {
-    summary.replaceChildren();
-    for (const [name, value] of collectAnswers()) {
+    summary.replaceChildren(answerList(collectAnswers()));
+    if (!summary.childElementCount) summary.textContent = 'Your answers will appear here as you fill out the form.';
+}
+
+function answerList(answers) {
+    const list = document.createDocumentFragment();
+    for (const [name, value] of answers) {
         if (name.endsWith('.other_option_response')) continue;
 
         const field = form.elements.namedItem(name);
@@ -238,12 +260,31 @@ function reviewAnswers() {
         const title = document.createElement('dt');
         title.textContent = label.textContent.trim().replace(/ \(Optional\)$/, '');
         const answer = document.createElement('dd');
-        answer.textContent = field instanceof HTMLSelectElement && value === '__other_option__'
-            ? 'Other — ' + form.elements.namedItem(name + '.other_option_response').value.trim()
-            : value;
-        summary.append(title, answer);
+        const writeIn = answers.get(name + '.other_option_response');
+        answer.textContent = writeIn ? 'Other — ' + writeIn : value;
+        list.append(title, answer);
     }
-    if (!summary.childElementCount) summary.textContent = 'Your answers will appear here as you fill out the form.';
+    return list;
+}
+
+function showSubmission(list, { confirmed, message, sent }) {
+    review.open = false;
+    submittedAnswers.replaceChildren(list);
+    submissionPreview.hidden = false;
+    if (!confirmed) {
+        send.hidden = Boolean(sent);
+        edit.hidden = !sent;
+        sendStatus.textContent = message;
+        sendStatus.focus({ preventScroll: true });
+        sendStatus.scrollIntoView({ block: 'start' });
+    } else {
+        confirmation.insertBefore(submissionPreview, document.getElementById('inquiry-call'));
+        form.hidden = true;
+        confirmation.hidden = false;
+        form.reset();
+        document.getElementById('confirmation-heading').focus({ preventScroll: true });
+        confirmation.scrollIntoView({ block: 'start' });
+    }
 }
 
 // The public form has five mutually exclusive sections between pages 0 and 6.
@@ -280,11 +321,13 @@ form.addEventListener('submit', async event => {
     if (!form.reportValidity()) return;
 
     const answers = collectAnswers();
+    // Snapshot labels and values before adding transport fields or resetting the form.
+    const snapshot = answerList(answers);
     const payload = answers.toString();
     const endpoint = form.dataset.submitUrl;
     const uncertain = 'Delivery couldn’t be confirmed. Your answers are still here. Please email ' + address.textContent + ' before sending again.';
     if (!endpoint && payload === unconfirmed) {
-        sendStatus.textContent = uncertain;
+        showSubmission(snapshot, { message: uncertain, sent: true });
         return;
     }
 
@@ -292,6 +335,8 @@ form.addEventListener('submit', async event => {
     sendLabel.textContent = 'Sending…';
     form.inert = true;
     sendStatus.textContent = '';
+    submissionPreview.hidden = true;
+    let result;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
     try {
@@ -306,7 +351,7 @@ form.addEventListener('submit', async event => {
                 ...options, mode: 'no-cors', body: googleSubmission(answers),
             });
             unconfirmed = payload;
-            sendStatus.textContent = 'Request sent. ' + uncertain;
+            result = { message: 'Request sent. ' + uncertain, sent: true };
             return;
         }
 
@@ -331,19 +376,15 @@ form.addEventListener('submit', async event => {
             throw new Error('No confirmation');
         }
 
-        form.hidden = true;
-        confirmation.hidden = false;
         lastAttempt = unconfirmed = null;
-        summary.replaceChildren();
-        form.reset();
-        document.getElementById('confirmation-heading').focus({ preventScroll: true });
-        confirmation.scrollIntoView({ block: 'start' });
+        result = { confirmed: true };
     } catch {
-        sendStatus.textContent = uncertain;
+        result = { message: uncertain };
     } finally {
         clearTimeout(timer);
         form.inert = false;
         send.disabled = false;
         sendLabel.textContent = 'Submit Inquiry';
+        if (result) showSubmission(snapshot, result);
     }
 });

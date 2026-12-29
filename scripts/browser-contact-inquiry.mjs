@@ -88,6 +88,8 @@ try {
         const submit = form.locator('button[type="submit"]');
         const review = page.locator('#inquiry-review');
         const reviewToggle = review.locator('summary');
+        const submitted = page.locator('#submission-preview');
+        assert.ok(await submitted.isHidden());
         await form.evaluate((el, url) => { el.dataset.submitUrl = url; }, endpoint);
         async function captureSubmission() {
             assert.ok(await review.isVisible());
@@ -334,6 +336,7 @@ try {
             assert.ok(summary.includes('Other — Conference'));
             assert.ok(!summary.includes('__other_option__'));
             const query = await captureSubmission();
+            assert.ok(await submitted.isHidden(), 'Rejected answers stay editable without a submission preview');
             await reviewToggle.click();
             assert.equal(query.get(name(265513338)), kind);
             assert.equal(query.get(name(839337160)), 'Message');
@@ -414,6 +417,8 @@ try {
         await input(445296389).selectOption('__other_option__');
         for (const [index, [kind, ids]] of paths.entries()) {
             await input(265513338).selectOption(kind);
+            assert.ok(await submitted.isHidden(), 'Changing the inquiry clears the old preview');
+            if (index === 0) await reviewToggle.click();
             await submit.click();
             await page.waitForFunction(() => document.querySelector('#send-status').textContent && !document.querySelector('#send-inquiry').disabled);
             assert.equal(direct.length, index + 1);
@@ -427,10 +432,25 @@ try {
             if (index === 0) assert.deepEqual(byId.get(1273134022), ['Other', 0]);
             for (const id of ids.filter(id => dates.includes(id))) assert.deepEqual(byId.get(id), ['2028-02-29', 0]);
             assert.match(await page.locator('#send-status').innerText(), /couldn’t be confirmed/);
+            assert.ok(await submitted.isVisible());
+            assert.equal(await review.getAttribute('open'), null);
+            assert.equal(await page.evaluate(() => document.activeElement.id), 'send-status');
+            const values = await submitted.locator('dd').allTextContents();
+            assert.ok(values.includes(kind === '__other_option__' ? 'Other — Prints' : kind));
+            assert.ok(values.includes('Other — Conference'));
+            assert.equal(values.includes('2028-02-29'), index < 3);
+            assert.equal(values.includes(answers.get(1891019605)), kind === 'Advice');
+            assert.equal(values.includes('I would like a framed print.'), index === 4);
+            assert.ok(!values.includes('__other_option__'));
+            await checkLayout();
             assert.ok(await page.locator('#inquiry-confirmation').isHidden());
             assert.equal(await input(1045781291).inputValue(), 'name@example.com');
-            await submit.click();
+            assert.ok(await submit.isHidden());
+            await page.getByRole('button', { name: 'Edit Inquiry' }).click();
+            assert.equal(await page.evaluate(() => document.activeElement.name), name(2005620554));
+            await form.evaluate(el => el.requestSubmit());
             assert.equal(direct.length, index + 1);
+            assert.deepEqual(await submitted.locator('dd').allTextContents(), values);
         }
         await form.evaluate((el, url) => { el.dataset.submitUrl = url; }, endpoint);
         await reviewToggle.click();
@@ -441,6 +461,9 @@ try {
         receipt = 'mismatch';
         const attempt = await captureSubmission();
         assert.match(await page.locator('#send-status').innerText(), /couldn’t be confirmed/);
+        const snapshot = await submitted.locator('dd').allTextContents();
+        assert.ok(snapshot.includes('<b>Example</b>'));
+        assert.ok(!snapshot.includes(attempt.get('requestId')));
         receipt = 'accepted';
         const before = posts.length;
         await submit.evaluate(el => { el.click(); el.click(); });
@@ -449,6 +472,9 @@ try {
         assert.equal(posts.at(-1).get('requestId'), attempt.get('requestId'));
         assert.equal(await page.locator('#confirmation-heading').textContent(), 'Inquiry Received');
         assert.equal(await input(2005620554).inputValue(), '');
+        assert.ok(await page.locator('#inquiry-confirmation #submission-preview').isVisible());
+        assert.deepEqual(await submitted.locator('dd').allTextContents(), snapshot);
+        assert.equal(await submitted.locator('b, input, select, textarea').count(), 0);
         await checkLayout();
         assert.deepEqual(unexpected, []);
         console.log(width + 'px: sample previews, validation, draft retention, review, mocked submission and inline booking passed');

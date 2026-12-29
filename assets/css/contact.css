@@ -362,21 +362,22 @@ html:has(#sample-preview[open]) { overflow: hidden; }
     border-color: transparent;
 }
 #inquiry-confirmation p { margin-block: 1rem; }
-#inquiry-summary { margin: 0; }
-#inquiry-summary dt {
+#preview-heading { margin: 0 0 .8rem; color: var(--accent); font-size: 1.1rem; }
+.inquiry-answers { margin: 0; }
+.inquiry-answers dt {
     padding-top: .8rem;
     border-top: 1px solid var(--line);
     color: var(--muted);
     font-size: .85rem;
 }
-#inquiry-summary dd {
+.inquiry-answers dd {
     margin: .25rem 0 .85rem;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
     line-height: 1.45;
 }
 #send-status:empty { display: none; }
-#send-status { color: #ffdba0; }
+#send-status { color: #ffdba0; scroll-margin-top: 1.5rem; overflow-wrap: anywhere; }
 #send-inquiry:disabled { opacity: .65; cursor: wait; }
 #inquiry-call { color: var(--accent); }
 
