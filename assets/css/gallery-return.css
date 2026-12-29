@@ -659,6 +659,54 @@ html.portfolio-ai-open body:has(#layout-switch) #gallery-2d {
 /* The expanded menu occupies the title row on compact and split-screen layouts. */
 #ui-layer:has(#controls-container.expanded) #title { visibility: hidden; }
 
+/* The gallery moves this same progress element from the splash into the dock. */
+#loading-screen:has(#gallery-progress) .spinner { display: none; }
+#gallery-loading {
+    width: min(310px, 100%);
+    padding: 8px 12px;
+    background: transparent;
+    color: var(--pc-text);
+    font: 500 .875rem/1.4 Roboto, sans-serif;
+}
+#gallery-dock #gallery-loading {
+    background: rgba(7, 14, 23, .85);
+    border-radius: 8px;
+    pointer-events: none;
+}
+#gallery-dock #gallery-loading label {
+    position: absolute;
+    clip-path: inset(50%);
+}
+#gallery-progress {
+    appearance: none;
+    border: 0;
+    border-radius: 2px;
+    overflow: hidden;
+    height: 3px;
+    margin: 0;
+    background: #ffffff38;
+    color: var(--pc-accent);
+}
+#loading-screen #gallery-progress { margin-top: 10px; }
+#gallery-progress::-webkit-progress-bar { background: transparent; }
+#gallery-progress::-webkit-progress-value { background: currentColor; }
+#gallery-progress::-moz-progress-bar { background: currentColor; }
+#gallery-progress:indeterminate {
+    background: linear-gradient(var(--pc-accent) 0 0) center / 30% 100% no-repeat #ffffff38;
+}
+@media (prefers-reduced-motion: no-preference) {
+    #gallery-progress:indeterminate { animation: gallery-wait 1.2s ease-in-out infinite alternate; }
+    @keyframes gallery-wait { from { background-position: left; } to { background-position: right; } }
+}
+#gallery-loading-stats:not(:empty) {
+    margin-top: 5px;
+    font-size: .75rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: #d6e1ea;
+    text-wrap: balance;
+}
+
 #gallery-dock {
     left: var(--pg-hud-reserve, 0px);
     right: calc(var(--pg-pane) + var(--pg-ai-reserve));

@@ -129,6 +129,76 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
 #welcome-screen .explore-btn:not(.secondary-btn) { border-color: rgba(0, 229, 255, .7); box-shadow: 0 0 32px rgba(0, 229, 255, .16), inset 0 0 18px rgba(0, 229, 255, .08); }
 #welcome-screen .explore-btn:not(.secondary-btn):is(:hover, [data-hand-hover]) { border-color: #fff; }
 
+/* Share the desktop welcome actions without building a camera scene on phones. */
+.browsing-photos:has(#welcome-screen:not(.hidden)) :is(.controls-container, .hand-launcher[data-tracking="off"]) {
+    visibility: hidden;
+}
+.browsing-photos #welcome-screen {
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    justify-content: flex-start;
+    padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: linear-gradient(#03060d66, #03060df5), url('../starshalo.jpg') center / cover;
+    transition: none;
+}
+.browsing-photos .welcome-text { margin-block: auto; width: min(100%, 430px); }
+.browsing-photos .welcome-watermark { width: 100%; }
+.browsing-photos .welcome-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 340px);
+    gap: 10px;
+}
+.browsing-photos .explore-btn {
+    display: grid;
+    place-items: center;
+    min-height: 50px;
+    padding: 10px 8px !important;
+    margin: 0;
+    letter-spacing: .06em;
+    border-radius: 10px;
+    color: white !important;
+    background: #08142499;
+}
+.browsing-photos .explore-btn:first-child { grid-column: 1 / -1; }
+.browsing-photos .social-icon { width: 44px; height: 44px; color: #e0efff; }
+@media (prefers-reduced-motion: no-preference) {
+    /* During the 600ms crossfade, finish the signature before the controls settle. */
+    .browsing-photos .welcome-watermark.revealing {
+        animation-duration: .52s;
+        animation-timing-function: cubic-bezier(.28, .1, .24, 1);
+    }
+    .browsing-photos .welcome-watermark.revealing ~ .welcome-buttons {
+        animation: welcome-actions .2s .4s backwards;
+    }
+    .browsing-photos .welcome-watermark.revealing ~ .social-row {
+        animation: welcome-actions .18s .5s backwards;
+    }
+    @keyframes welcome-actions {
+        from { opacity: 0; transform: translateY(6px); }
+    }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+    .browsing-photos .welcome-text { width: min(100%, 540px); }
+    .browsing-photos .welcome-watermark { width: min(68vw, 30dvh * 3); margin: 0; }
+    .browsing-photos .social-row { gap: 4px !important; max-width: 100% !important; }
+    .browsing-photos .welcome-buttons { margin-top: 10px !important; }
+}
+@media (min-width: 500px) and (max-height: 340px) {
+    .browsing-photos #welcome-screen { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+    .browsing-photos .welcome-buttons {
+        grid-template-columns: 1.6fr 1fr 1fr;
+        width: 100%;
+        gap: 6px;
+    }
+    .browsing-photos .explore-btn:first-child { grid-column: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .browsing-photos .welcome-watermark { animation: none; mask-image: none; }
+    .browsing-photos .welcome-text { animation: none; }
+}
+
 /* ── 4. 2D mode ──────────────────────────────────────────────────────────── */
 #mode-2d {
     --px: 0;
@@ -350,14 +420,84 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
 #mode-2d.is-arriving .mobile-browse-intro { animation: soft-rise .8s cubic-bezier(.16, 1, .3, 1) .28s both; }
 #mode-2d.is-arriving .card-print { animation: card-arrive 1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--i) * 80ms + 300ms); }
 
-@media (max-width: 768px) {
-    #mode-2d { height: 100dvh; overscroll-behavior-y: contain; }
-    .aurora-layer-2, .star-layer-near { display: none; }
-    .hero-container { padding: calc(94px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom)); perspective: none; }
-    .profile-pic-2d { width: 72px; height: 72px; margin: 0 0 12px; }
-    .glitch-title { font-size: clamp(28px, 8vw, 38px); margin: 0 0 10px; letter-spacing: -.03em; }
-    .mobile-browse-intro { max-width: 300px; margin: 0 0 24px; font-size: 15px; line-height: 1.6; color: #bccbd5; }
-    .nav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 560px; transform: none; }
+.phone-hero, .phone-signature, #gallery-heading { display: none; }
+@media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
+    #mode-2d {
+        --gutter: max(18px, 5vw, env(safe-area-inset-left), env(safe-area-inset-right));
+        height: 100dvh;
+        overscroll-behavior-y: contain;
+        scroll-padding-top: calc(80px + env(safe-area-inset-top));
+    }
+    .space-depth, .profile-pic-2d, .glitch-title, .mobile-browse-intro { display: none; }
+    .browsing-photos .controls-container {
+        background: #03060df5;
+        border-bottom: 1px solid #ffffff14;
+    }
+    .browsing-photos:has(> .hand-launcher[data-tracking="off"]:not([hidden])) .controls-container {
+        padding-right: calc(max(12px, env(safe-area-inset-right)) + 50px);
+    }
+    .browsing-photos:not(:has(.iframe-container.active)) > .hand-launcher[data-tracking="off"] {
+        inset: calc(max(12px, env(safe-area-inset-top)) + 2px) max(12px, env(safe-area-inset-right)) auto auto;
+    }
+    .browsing-photos .phone-signature {
+        display: block;
+        width: min(31vw, 144px);
+        min-width: 0;
+        height: auto;
+        margin-right: auto;
+    }
+    .browsing-photos .mobile-browse-button { margin: 0; }
+    .mobile-browse-button::before { display: none; }
+    .hero-container { padding: 0 0 calc(80px + env(safe-area-inset-bottom)); perspective: none; text-align: left; }
+    .phone-hero {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        width: 100%;
+        min-height: clamp(430px, 59svh, 610px);
+        padding: calc(110px + env(safe-area-inset-top)) var(--gutter) 28px;
+        background: linear-gradient(180deg, #03060d66, transparent 25%, #03060d44 42%, #03060d 100%),
+                    url('../starshalo.jpg') center 40% / cover;
+        color: white;
+        text-shadow: 0 2px 14px #03060d;
+    }
+    .phone-hero p { margin: 0; font-size: .85rem; font-weight: 700; letter-spacing: .08em; color: #a5eeff; }
+    .phone-hero h1 { margin: .6rem 0 .4rem; font-size: clamp(2rem, 13vw, 4.2rem); letter-spacing: -.05em; line-height: 1.06; }
+    .phone-hero div { color: #e1eaf3; font-size: 1.05rem; }
+    .phone-hero nav { display: flex; gap: 10px; margin-top: 1.5rem; }
+    .phone-hero :is(button, a) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: .55rem;
+        padding: 0 clamp(12px, 4vw, 24px);
+        min-height: 50px;
+        border-radius: 999px;
+        border: 1px solid #ffffff66;
+        color: white;
+        background: #101c2bcc;
+        font: 700 .95rem Roboto, sans-serif;
+        text-decoration: none;
+        text-shadow: none;
+        touch-action: manipulation;
+    }
+    .phone-hero button { color: #041821; background: #85edff; border-color: transparent; }
+    .phone-hero button span { font-size: 1.2rem; }
+    .phone-hero :is(button, a):active { opacity: .8; }
+    .nav-grid, #gallery-heading { width: calc(100% - 2 * var(--gutter)); max-width: 700px; }
+    #gallery-heading { display: block; font-size: 1.45rem; margin: .5rem 0 1rem; letter-spacing: -.025em; color: white; }
+    .nav-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        transform: none;
+        align-content: start;
+        min-height: calc(100dvh - 210px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+    @media (orientation: landscape) {
+        .phone-hero { min-height: 100svh; padding-top: 85px; background-position: center 36%; }
+        .phone-hero h1 { font-size: 2.6rem; }
+        .nav-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
     .nav-card { aspect-ratio: 1 / 1; min-height: 132px; border-radius: 12px; }
     .card-print { transform: none; transition: none; }
     .nav-card:first-child { order: 1; }
@@ -368,8 +508,8 @@ body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
     .card-caption { left: 12px; right: 12px; bottom: 12px; transform: none; }
     .nav-card h3 { font-size: 19px; }
     .nav-card .card-meta { font-size: 13px; color: #d5dfe6; }
-    @keyframes card-arrive { from { opacity: 0; transform: translateY(26px) scale(.94); } }
-    #mode-2d.is-arriving .card-print { animation-duration: .7s; animation-delay: calc(var(--i) * 55ms + 160ms); }
+
+    #mode-2d.is-arriving .card-print { animation: none; }
 }
 @media (max-width: 360px) {
     .nav-card h3 { font-size: 17px; }

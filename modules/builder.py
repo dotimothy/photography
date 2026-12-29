@@ -217,7 +217,18 @@ def generate_site(target_keys, gallery_map, results_map, portfolios_root, templa
                     tag = '<meta name="gallery-shape-emoji" content="' + html.escape(shape_emoji, quote=True) + '">\n'
                     content = content.replace('</head>', tag + '</head>', 1)
                 content = re.sub(r'<title>.*?</title>', f'<title>{title}</title>', content, flags=re.DOTALL)
-                content = re.sub(r'<h1 id="title">.*?</h1>', f'<h1 id="title">{title}</h1>', content, flags=re.DOTALL)
+                # The gallery initializes its favicon from these elements before
+                # it loads any images. Keep the template's title structure intact.
+                if 'class="gallery-emoji"' in content:
+                    for name, value in [('gallery-emoji', GALLERY_TITLE_EMOJIS.get(gallery, '🪐')),
+                                        ('gallery-name', gallery.title())]:
+                        content = re.sub(
+                            rf'(<span class="{name}"[^>]*>).*?</span>',
+                            lambda match: match.group(1) + html.escape(value) + '</span>',
+                            content, count=1, flags=re.DOTALL,
+                        )
+                else:
+                    content = re.sub(r'<h1 id="title">.*?</h1>', f'<h1 id="title">{title}</h1>', content, flags=re.DOTALL)
                 tint = GALLERY_THEME_COLORS.get(gallery)
                 if tint:
                     content = re.sub(

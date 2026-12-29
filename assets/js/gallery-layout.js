@@ -182,7 +182,7 @@
     if (list) {
         const footer = byId('gallery-footer');
         const fps = byId('fps-counter');
-        addLink(list, 'Contact', contact);
+        addLink(list, 'Book Me', contact);
         if (footer && !hasToolbar) list.append(footer);
         if (fps) list.append(fps);
     }
@@ -200,7 +200,9 @@
             list.prepend(list.lastElementChild);
             if (curated) {
                 document.title = `${document.title} Selects`;
-                if (hasToolbar) galleryTitle.textContent = document.title;
+                const name = galleryTitle.querySelector('.gallery-name');
+                if (name) name.textContent += ' Selects';
+                else if (hasToolbar) galleryTitle.textContent = document.title;
             }
             watcher.disconnect();
         };

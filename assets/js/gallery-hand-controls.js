@@ -87,6 +87,7 @@ function bindTrackingSettings(owner) {
     if (!pane) return;
     pane.innerHTML = `
         <fieldset><legend>Tracking</legend>
+            <label class="setting-row"><span class="setting-label">Show Hand Tracking Button</span><input type="checkbox" data-show-hand-button></label>
             <div>
                 <label class="setting-row"><span class="setting-label">Hand Tracking</span><input type="checkbox" id="hand-tracking-active" aria-describedby="hand-tracking-status"></label>
                 <div class="hand-status-line"><span id="hand-tracking-status" role="status"></span></div>
@@ -103,6 +104,8 @@ function bindTrackingSettings(owner) {
             <button type="button" data-calibrate>Calibrate Hand Controls</button>
             <p class="rendering-note" data-calibration-status></p>
         </fieldset>`;
+    const visibility = pane.querySelector('[data-show-hand-button]');
+    visibility.onchange = () => owner.portfolioHandControls?.setLauncherVisible(visibility.checked);
     const active = pane.querySelector('#hand-tracking-active');
     const output = pane.querySelector('#hand-tracking-status');
     const preview = pane.querySelector('.hand-settings-preview');
@@ -131,6 +134,8 @@ function bindTrackingSettings(owner) {
     calibrate.onclick = () => owner.portfolioHandControls?.calibrate();
     const sync = () => {
         const tracker = owner.portfolioHandControls;
+        visibility.disabled = !tracker;
+        visibility.checked = tracker?.launcherVisible ?? true;
         active.disabled = !tracker;
         active.checked = Boolean(tracker?.active);
         advanced.checked = Boolean(tracker?.advancedGestures);
@@ -182,6 +187,13 @@ function install() {
         bindTrackingSettings(owner);
         return;
     }
+    const mobile = window.matchMedia('(max-width: 768px), (pointer: coarse)');
+    const launcherKey = () => mobile.matches ? 'portfolioShowMobileHandButton' : 'portfolioShowHandButton';
+    function showHandButton() {
+        let saved;
+        try { saved = localStorage.getItem(launcherKey()); } catch { /* Use the layout default. */ }
+        return saved ? saved === 'on' : !mobile.matches;
+    }
     const buttons = menus.map(menu => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -193,7 +205,10 @@ function install() {
     });
     function showActive(active) {
         if (about) document.body.classList.toggle('about-hand-controls', active);
-        for (const button of buttons) button.setAttribute('aria-pressed', String(active));
+        for (const button of buttons) {
+            button.hidden = mobile.matches && !owner.portfolioHandControls.launcherVisible && !active;
+            button.setAttribute('aria-pressed', String(active));
+        }
     }
     if (owner !== window) {
         const host = owner.portfolioHandControls;
@@ -210,7 +225,7 @@ function install() {
         });
         return;
     }
-    let pendingStart = new URLSearchParams(location.search).get('hands') === '1';
+    let pendingStart = (!mobile.matches || showHandButton()) && new URLSearchParams(location.search).get('hands') === '1';
     const pointer = createHandPointer();
     let advancedGestures = false;
     try { advancedGestures = localStorage.getItem(gestureKey) === 'on'; } catch { /* Optional storage. */ }
@@ -270,7 +285,13 @@ function install() {
         try { localStorage.setItem(engineKey, value); } catch { /* Storage is optional. */ }
         publish();
     }
+    function syncLauncher() {
+        launcher.hidden = !showHandButton();
+        publish();
+    }
+    mobile.addEventListener('change', syncLauncher);
     window.addEventListener('storage', event => {
+        if (!event.key || event.key === launcherKey()) syncLauncher();
         if (!event.key || event.key === engineKey) {
             engine = savedEngine();
             publish();
@@ -296,7 +317,7 @@ function install() {
     downloadNotice.setAttribute('aria-hidden', 'true');
     launcher.append(downloadNotice);
     if (!homeButton) document.body.append(launcher);
-    launcher.hidden = false;
+    launcher.hidden = !showHandButton();
     const tools = document.createElement('div');
     tools.className = 'hand-tools';
     tools.hidden = true;
@@ -345,6 +366,8 @@ function install() {
     let modelDownload = null;
     function publish() {
         showActive(Boolean(session));
+        // Keep Stop Camera reachable even when tracking starts via a link.
+        if (launcher.hidden && session) expand(true);
         renderModel(panel, modelDownload);
         downloadNotice.hidden = modelDownload?.phase !== 'downloading';
         if (!downloadNotice.hidden) {
@@ -379,6 +402,12 @@ function install() {
     for (const button of buttons) button.addEventListener('click', toggle);
     window.portfolioHandControls = {
         get active() { return Boolean(session); },
+        get launcherVisible() { return !launcher.hidden; },
+        setLauncherVisible(visible) {
+            launcher.hidden = !visible;
+            try { localStorage.setItem(launcherKey(), visible ? 'on' : 'off'); } catch { /* Apply for this visit. */ }
+            publish();
+        },
         get status() {
             const delegate = panel.dataset.delegate;
             return delegate ? `${status.textContent} · ${delegate}` : status.textContent;

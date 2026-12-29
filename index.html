@@ -1227,11 +1227,11 @@
         transform: translateY(0) translateZ(0);
     }
 
-    .iframe-container:has(#exhibit-iframe[data-booking-open]) {
+    .iframe-container:has(#exhibit-iframe:is([data-booking-open], [data-agreement-open])) {
         right: 0;
         z-index: 6000;
     }
-    .iframe-container:has(#exhibit-iframe[data-booking-open]) .close-iframe { display: none; }
+    .iframe-container:has(#exhibit-iframe:is([data-booking-open], [data-agreement-open])) .close-iframe { display: none; }
 
     #exhibit-iframe {
         flex: 1 1 auto;
@@ -1302,7 +1302,6 @@
         font-weight: 900;
         font-size: clamp(2rem, 5vw, 4rem);
         letter-spacing: var(--title-spacing, 20px);
-        text-transform: uppercase;
         color: transparent;
         -webkit-text-stroke: 1px rgba(0, 229, 255, 0.8);
         /* Cyan outline */
@@ -1372,31 +1371,115 @@
         color: #fff;
     }
 
+    #btn-skip-intro {
+        position:absolute;bottom:40px;left:50%;transform:translateX(-50%);
+        background:transparent;border:1px solid rgba(255,255,255,0.35);
+        color:rgba(255,255,255,0.6);padding:10px 36px;font-family:inherit;
+        font-size:0.8rem;letter-spacing:3px;
+        cursor:pointer;z-index:10003;transition:border-color 0.2s,color 0.2s;
+    }
     #btn-skip-intro:hover {
         border-color: rgba(255, 255, 255, 0.8);
         color: #fff;
     }
 
-    @media (max-width: 768px), (pointer: coarse) and (max-height: 500px) {
-        #space-intro { height: 100dvh; overflow: hidden; }
-        /* Keep the short intro readable when automatic performance mode reduces scene effects. */
-        #space-intro.playing:not(.static-splash) .warp-text { animation-duration: 4s !important; }
-        #space-intro.playing:not(.static-splash) .warp-sub { animation-duration: 1s !important; animation-delay: 1s !important; }
-        #space-intro.playing.intro-fading { transition-duration: .6s !important; }
-        .warp-text {
-            --title-spacing: .16em;
-            margin: 0;
-            font-size: clamp(1.5rem, 7.5vw, 3.2rem);
-            white-space: nowrap;
+    /* Mobile intro. Keep the optical center aligned with the aperture above the title. */
+    #space-intro.phone-intro {
+        height: 100dvh;
+        overflow: hidden;
+        background: #030918;
+        --iris: clamp(58px, min(22vw, 12dvh), 100px);
+    }
+    .phone-intro::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(180deg, #02081688, #03112b55 24%, #020b2099 49%, #0f22452e 66%, #02071666 76%, #020715 86%),
+            url('./assets/about-bear-gulch.jpg') 79% center / cover;
+    }
+    .phone-intro .intro-overlay { align-items: center; }
+    .phone-intro .warp-text {
+        margin: calc(var(--iris) + clamp(16px, 3dvh, 30px)) 0 0;
+        font: 900 clamp(30px, min(11.9vw, 13dvh), 72px)/1.1 Roboto, sans-serif;
+        --title-spacing: .025em;
+        letter-spacing: var(--title-spacing);
+        padding-left: var(--title-spacing);
+        white-space: nowrap;
+        color: #f8fcff;
+        -webkit-text-stroke: 0;
+        text-shadow: 0 2px 16px #04112a, 0 0 28px #7ecfff88;
+        filter: none;
+    }
+    .phone-intro .warp-sub {
+        font-size: clamp(12px, 3.35vw, 16px);
+        letter-spacing: .14em;
+        padding-left: .14em;
+        margin-top: 1.15em;
+        font-weight: 500;
+        color: #d9f5ff;
+        text-shadow: 0 1px 8px #000;
+    }
+    .phone-intro #btn-skip-intro {
+        bottom: max(calc(env(safe-area-inset-bottom) + 16px), 7dvh);
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        min-height: 50px;
+        padding: 0 23px;
+        border: 1px solid #a1edff9c;
+        border-radius: 99px;
+        color: #f4fcff;
+        background: #091b31cc;
+        box-shadow: inset 0 0 18px #52caff15, 0 0 26px #227adb29;
+        font-size: .94rem;
+        letter-spacing: .03em;
+        font-weight: 500;
+        text-transform: none;
+        white-space: nowrap;
+        touch-action: manipulation;
+    }
+    .phone-intro #btn-skip-intro::after { content: '→' / ''; color: #97eeff; font-size: 1.25rem; }
+    .phone-intro #btn-skip-intro:active { background: #164967; }
+    .phone-intro.static-splash .warp-text { margin-top: 0; }
+    @media (max-height: 360px) {
+        .phone-intro .intro-overlay { box-sizing: border-box; padding-bottom: 8dvh; }
+        .phone-intro #btn-skip-intro { bottom: max(10px, env(safe-area-inset-bottom)); min-height: 44px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        /* Auto performance mode still allows this brief canvas intro. */
+        #space-intro.phone-intro.playing:not(.static-splash)::before {
+            animation: sky-flight 4.8s ease-in-out both !important;
         }
-        .warp-sub { margin-top: 1em; font-size: .7rem; letter-spacing: .23em; }
-        #btn-skip-intro {
-            min-height: 44px;
-            white-space: nowrap;
-            bottom: calc(9vh + env(safe-area-inset-bottom)) !important;
+        #space-intro.phone-intro.playing:not(.static-splash) .warp-text {
+            animation: focus-title 4.2s both !important;
+        }
+        #space-intro.phone-intro.playing:not(.static-splash) .warp-sub {
+            animation: focus-byline 4.2s both !important;
+        }
+        #space-intro.phone-intro.playing.intro-fading { transition: opacity .6s ease-in-out !important; }
+        #space-intro.phone-intro.intro-fading #btn-skip-intro {
+            opacity: 0;
+            transition: opacity .12s ease-out !important;
         }
     }
-
+    @keyframes sky-flight {
+        0% { opacity: .2; transform: scale(1.01); }
+        25% { opacity: 1; }
+        58% { opacity: 1; transform: scale(1.07); }
+        83%, 100% { opacity: 0; transform: scale(1.4); }
+    }
+    @keyframes focus-title {
+        0%, 8% { opacity: 0; transform: scale(.83); filter: blur(8px); }
+        27% { opacity: 1; transform: scale(.97); filter: none; }
+        74% { opacity: 1; transform: scale(1); filter: none; }
+        94%, 100% { opacity: 0; transform: scale(1.35); filter: blur(6px); }
+    }
+    @keyframes focus-byline {
+        0%, 22% { opacity: 0; transform: translateY(8px); }
+        37%, 73% { opacity: 1; transform: none; }
+        87%, 100% { opacity: 0; transform: translateY(14px); }
+    }
     @media (prefers-reduced-motion: reduce) {
         #space-intro {
             display: none !important;
@@ -1431,8 +1514,8 @@
     }
 </style>
 <link rel="stylesheet" href="./vlm/progress.css" id="vlm-progress-css">
-<link rel="stylesheet" href="./assets/css/mobile-home.css">
-<link rel="stylesheet" href="./assets/css/space-scene.css">
+<link rel="stylesheet" href="./assets/css/mobile-home.css?v=studio">
+<link rel="stylesheet" href="./assets/css/space-scene.css?v=mobile5">
 <link rel="stylesheet" href="./assets/css/hand-controls.css">
 
 <body>
@@ -1459,12 +1542,22 @@
             <div class="star-layer star-layer-near"></div>
         </div>
         <div class="hero-container">
+            <header class="phone-hero">
+                <p>San Jose, California</p>
+                <h1>TheDoShoots</h1>
+                <div>Photography By Timothy Do</div>
+                <nav aria-label="Explore The Portfolio">
+                    <button type="button" id="browse-collections">Explore Galleries <span aria-hidden="true">↓</span></button>
+                    <a href="./contact.html" data-home-panel title="Book Me">Book Me</a>
+                </nav>
+            </header>
+            <h2 id="gallery-heading" tabindex="-1">Galleries</h2>
             <img src="./assets/photographer.jpg" alt="Timothy Do holding a camera" class="profile-pic-2d" width="240" height="240">
 
             <h1 class="glitch-title" data-text="TheDoShoots">TheDoShoots</h1>
 
-            <p class="mobile-browse-intro">Photography by Timothy Do. Pick a collection to explore.</p>
-            <div class="nav-grid" id="collections" aria-label="Photo collections">
+            <p class="mobile-browse-intro">Photography By Timothy Do. Pick A Collection To Explore.</p>
+            <div class="nav-grid" id="collections" aria-label="Photo Collections">
                 <a href="about.html" target="_self" class="nav-card" style="--i: 0" title="Meet The Photographer">
                     <div class="card-print">
                         <span class="card-photo"><img src="./assets/photographer.jpg" alt="" decoding="async"></span>
@@ -1546,32 +1639,38 @@
 
         <!-- EPIC SPACE INTRO -->
         <div id="space-intro">
-            <canvas id="space-canvas"></canvas>
+            <canvas id="space-canvas" aria-hidden="true"></canvas>
             <div class="intro-overlay">
-                <h2 class="warp-text">THE DO SHOOTS</h2>
-                <div class="warp-sub">PHOTOGRAPHY BY TIMOTHY DO</div>
+                <h2 class="warp-text">TheDoShoots</h2>
+                <div class="warp-sub">Photography By Timothy Do</div>
             </div>
-            <button id="btn-skip-intro"
-                style="position:absolute;bottom:40px;left:50%;transform:translateX(-50%);
-                       background:transparent;border:1px solid rgba(255,255,255,0.35);
-                       color:rgba(255,255,255,0.6);padding:10px 36px;font-family:inherit;
-                       font-size:0.8rem;letter-spacing:3px;text-transform:uppercase;
-                       cursor:pointer;z-index:10003;transition:border-color 0.2s,color 0.2s;">
+            <button id="btn-skip-intro" type="button">
                 Skip
             </button>
         </div>
 
-        <div id="camera-gesture-hint" role="status" hidden>Drag to rotate · Pinch to zoom</div>
+        <section class="camera-browser" aria-label="Camera Photos">
+            <div class="camera-photo-nav">
+                <button type="button" id="shot-prev" class="camera-key" title="Previous Photo" aria-label="Previous Photo"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+                <button type="button" id="shot-gallery" class="camera-key" disabled>Loading Photo</button>
+                <button type="button" id="shot-next" class="camera-key" title="Next Photo" aria-label="Next Photo"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+            </div>
+            <div class="camera-strip" role="group" aria-label="Preview A Collection"></div>
+            <div class="camera-actions">
+                <button type="button" class="camera-key" id="fit-camera" onclick="resetCameraView()" title="Fit Camera" aria-label="Fit Camera"><i class="fas fa-expand" aria-hidden="true"></i></button>
+            </div>
+        </section>
+        <div id="camera-gesture-hint" role="status" hidden>Drag To Rotate · Pinch To Zoom</div>
         <div class="controls-container" id="controls-container">
             <div class="controls-scrim" id="controls-scrim" aria-hidden="true"></div>
-            <!-- TOP LEFT: the one way back (2D list to the camera). The camera views use Exit Camera View below. -->
+            <img class="phone-signature" src="./assets/watermark.png" alt="">
             <button type="button" class="camera-key mobile-browse-button" onclick="toggleMode(true)" aria-label="Back To Camera" title="Back To Camera"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
             <button type="button" class="camera-key" id="btn-open-camera" aria-keyshortcuts="B" title="Open Camera" aria-label="Open Camera"><i class="fas fa-camera" aria-hidden="true"></i><span class="mobile-control-label" aria-hidden="true">Open Camera</span></button>
             <!-- TOP RIGHT: the single menu key. Everything that cannot live on the camera is inside it. -->
             <nav class="primary-destinations" aria-label="Portfolio Destinations">
                 <button type="button" class="camera-key" id="btn-desktop-galleries" aria-label="Galleries" title="Galleries"><i class="fas fa-images" aria-hidden="true"></i><span class="mobile-control-label" aria-hidden="true">Galleries</span></button>
                 <a class="camera-key" href="./about.html" data-home-panel aria-label="About" title="About"><img class="about-portrait-icon" src="./assets/about-photographer-icon.jpg" width="26" height="26" alt=""></a>
-                <a class="camera-key" href="./contact.html" target="_blank" rel="noopener" data-home-panel aria-label="Contact" title="Contact"><i class="fas fa-envelope" aria-hidden="true"></i></a>
+                <a class="camera-key" href="./contact.html" target="_blank" rel="noopener" data-home-panel aria-label="Book Me" title="Book Me"><i class="fas fa-envelope" aria-hidden="true"></i></a>
             </nav>
             <button type="button" class="camera-key" id="btn-controls-toggle" aria-label="Menu" aria-expanded="false" aria-controls="home-controls">
                 <i class="fas fa-bars" aria-hidden="true"></i><span class="mobile-control-label" aria-hidden="true">Menu</span>
@@ -1585,7 +1684,7 @@
                 <a href="about.html" target="_self" class="icon-btn home-destinations" id="btn-about" title="About" aria-label="About">
                     <img class="about-portrait-icon" src="./assets/about-photographer-icon.jpg" width="26" height="26" alt="">
                 </a>
-                <a href="./contact.html" target="_blank" rel="noopener" data-home-panel class="icon-btn home-destinations" id="btn-contact" title="Contact" aria-label="Contact">
+                <a href="./contact.html" target="_blank" rel="noopener" data-home-panel class="icon-btn home-destinations" id="btn-contact" title="Book Me" aria-label="Book Me">
                     <i class="fas fa-envelope" aria-hidden="true"></i>
                 </a>
                 <hr class="controls-divider home-destinations">
@@ -1664,15 +1763,15 @@
                                 d="m219 142.7c-27 2-33-11.4-38.5-27-4-11-8-25-10-32 12.5-19 27-42 48.5-76h-40.3c-7 11-14 22.6-21 33.7-2-5.6-4.7-11.6-8-16.7-10.4-15-25-25-46.7-23.7-28.7 1.8-50.5 15.6-68 33-16 16.1-31.7 39.6-33.5 66.2-2.4 35.6 23.6 56 53 58.3 23.3 1.8 40.8-4.4 55.5-12.1 10-5.2 31-23 37.5-30.8 4.7 21.8 17 42.8 44.3 42.8 17 0 27.7-9.3 33.5-16.5-2 .2-4.3.4-6.8.5zM88.6 129.5c-6.3 4.5-14.4 9.4-22.8 10.7-21 3.3-30.4-13.1-28.9-35 1.1-17 7.9-32.8 15.8-46.6 8.1-14 17.6-26.5 28.4-34 3.9-2.7 9.7-5.9 17.7-6.5 19.4-1.6 26.5 19.4 31.4 37 2.3 8.2 3.8 16.6 4.6 21-5.5 8.1-22.7 36.3-46.3 53.4z" />
                         </svg>
                     </a>
-                    <a href="./contact.html" target="_blank" rel="noopener" data-home-panel title="Contact" class="social-icon">
+                    <a href="./contact.html" target="_blank" rel="noopener" data-home-panel title="Book Me" aria-label="Book Me" class="social-icon">
                         <i class="fas fa-envelope"></i>
                     </a>
                 </div>
 
                 <div class="welcome-buttons">
                     <button class="explore-btn" onclick="startExperience()">Explore Portfolio</button>
-                    <button class="explore-btn secondary-btn" onclick="handleNav('about.html', true)">About Me</button>
-                    <a href="./contact.html" target="_blank" rel="noopener" data-home-panel class="explore-btn secondary-btn">Contact</a>
+                    <button class="explore-btn secondary-btn" onclick="handleNav('about.html', true, !state.is3D)">About Me</button>
+                    <a href="./contact.html" target="_blank" rel="noopener" data-home-panel class="explore-btn secondary-btn" title="Book Me">Book Me</a>
                 </div>
             </div>
         </div>
@@ -1866,7 +1965,7 @@
                             <div class="vlm-model-search-wrap">
                                 <span class="vlm-voice-search-icon">&#128269;</span>
                                 <input type="text" id="vlm-model-filter" placeholder="Search models, size, or backend…"
-                                    autocomplete="off" spellcheck="false" aria-label="Search local models">
+                                    autocomplete="off" spellcheck="false" aria-label="Search Local Models">
                                 <button id="vlm-model-filter-clear" title="Clear" aria-label="Clear Search">&#10005;</button>
                             </div>
                             <label class="vlm-model-sort" for="vlm-model-sort">Sort
@@ -1898,7 +1997,7 @@
 
                         <div class="setting-category" style="margin-top:18px;">Model Storage</div>
                         <div class="vlm-storage">
-                            <progress class="vlm-progress" id="vlm-storage-progress" aria-label="Browser storage used" value="0"></progress>
+                            <progress class="vlm-progress" id="vlm-storage-progress" aria-label="Browser Storage Used" value="0"></progress>
                             <div class="vlm-storage-line" id="vlm-cache-total" role="status"></div>
                             <div id="vlm-cache-list" style="display:flex;flex-direction:column;gap:4px;"></div>
                             <div class="vlm-storage-actions">
@@ -2184,6 +2283,64 @@
         // Touch screens get thumb-sized display layouts, haptics and a wider reach around small controls.
         const cameraTouch = matchMedia('(pointer: coarse)');
         const phoneLayout = matchMedia('(max-width: 768px), (pointer: coarse) and (max-height: 500px)');
+        const cameraBrowser = document.querySelector('.camera-browser');
+        const photoStrip = cameraBrowser.querySelector('.camera-strip');
+        const shotGallery = document.getElementById('shot-gallery');
+        const shotPrev = document.getElementById('shot-prev');
+        const shotNext = document.getElementById('shot-next');
+
+        function setupCameraBrowser() {
+            const open = document.getElementById('btn-open-camera');
+            const destinations = document.querySelector('.primary-destinations');
+            function placeCameraButton() {
+                if (phoneLayout.matches) cameraBrowser.querySelector('.camera-actions').prepend(open);
+                else destinations.before(open);
+                if (state.is3D && renderer) syncCameraBrowser();
+            }
+            placeCameraButton();
+            phoneLayout.addEventListener('change', placeCameraButton);
+            shotPrev.onclick = () => browseCameraPhoto(-1);
+            shotNext.onclick = () => browseCameraPhoto(1);
+            shotGallery.onclick = () => openCameraGallery(lastCameraPhoto?.gallery);
+            for (const [index, gallery] of cameraCollections.entries()) {
+                const cover = document.querySelector(`[data-gallery="${gallery}"] img[data-thumb]`);
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.title = 'Preview ' + displayKeyTitle(gallery.toUpperCase());
+                button.setAttribute('aria-label', button.title);
+                const image = new Image();
+                image.alt = '';
+                image.dataset.cover = cover.dataset.thumb;
+                button.append(image);
+                button.onclick = () => {
+                    if (cameraTravel) return;
+                    cameraCollection = index;
+                    showCameraPhoto(null, 'preview');
+                };
+                photoStrip.append(button);
+            }
+        }
+
+        function syncCameraBrowser() {
+            if (!phoneLayout.matches || !state.is3D) return;
+            const gallery = lastCameraPhoto?.gallery;
+            const label = cameraPhotoBusy ? 'Loading Photo' : cameraCollections.includes(gallery)
+                ? displayKeyTitle(gallery.toUpperCase()) + ' Gallery' : 'Select A Collection';
+            shotGallery.textContent = shotGallery.title = label;
+            shotGallery.disabled = cameraPhotoBusy || !cameraCollections.includes(gallery);
+            shotPrev.disabled = cameraPhotoBusy || cameraHistoryIndex < 1;
+            shotNext.disabled = cameraPhotoBusy;
+            for (const [index, button] of [...photoStrip.children].entries()) {
+                const image = button.firstElementChild;
+                if (image.dataset.cover) {
+                    const path = image.dataset.cover;
+                    delete image.dataset.cover;
+                    portfolioBaseReady.then(() => { image.src = portfolioBase + path; });
+                }
+                button.setAttribute('aria-pressed', String(cameraCollections[index] === gallery));
+            }
+        }
+
         function showCameraHint() {
             if (!phoneLayout.matches || !state.is3D || cameraInspection || splashRunning ||
                 els.settingsOverlay.classList.contains('visible')) return;
@@ -2265,7 +2422,7 @@
                 openAISettings();
                 return;
             }
-            try { init3D(); } catch (e) { console.error('[init3D]', e); state.is3D = false; }
+            if (state.is3D || !phoneLayout.matches) prepareCamera();
             setupEventListeners();
 
             // Also ensure fonts are ready
@@ -2350,7 +2507,7 @@
                 controls.update();
             };
             cameraTravel = true;
-            setCameraViewOffset(0, frame.offsetY, 550);
+            setCameraViewOffset(frame.offsetX, frame.offsetY, 550);
             if (sceneMotionPreference.matches || window.SitePerformance?.current?.animations === false) {
                 Object.assign(pose, destination);
                 draw();
@@ -2488,11 +2645,11 @@
                 state.hasExplored = true;
             }
 
-            // Priority: URL Param > LocalStorage > Default (True)
+            // Explicit mode links take priority. Phones otherwise open the photo landing page.
             const urlParams = new URLSearchParams(window.location.search);
             const modeParam = urlParams.get('mode');
 
-            if (modeParam === '2d') {
+            if (modeParam === '2d' || (phoneLayout.matches && modeParam !== '3d')) {
                 state.is3D = false;
                 state.hasExplored = true; // Skip intro for 2D start
             } else if (modeParam === '3d') {
@@ -3086,7 +3243,7 @@
                         <button type="button" class="vlm-model-btn${canLoad || offerMemory ? ' primary' : ''}" data-role="model-memory-action" data-load-action="${loadAction}" data-action="${loadAction}" data-can-load="${canLoad || offerMemory}" disabled>${offerMemory ? 'Load in Memory' : 'Load Model'}</button>
                     </div>
                     <div class="vlm-model-state" data-role="memory-state" hidden>
-                        <progress class="vlm-progress vlm-model-progress" hidden aria-label="Model loading progress"></progress>
+                        <progress class="vlm-progress vlm-model-progress" hidden aria-label="Model Loading Progress"></progress>
                         <span class="vlm-model-status" role="status"></span>
                     </div>
                 </div>`;
@@ -3391,7 +3548,20 @@
 
             // Raycaster Interaction
             window.addEventListener('resize', onResize);
-            setupCameraInteractions();
+            document.getElementById('browse-collections').addEventListener('click', () => {
+                const heading = document.getElementById('gallery-heading');
+                heading.focus({ preventScroll: true });
+                heading.scrollIntoView({ behavior: sceneMotionPreference.matches ? 'instant' : 'smooth' });
+            });
+            setupCameraBrowser();
+            const cameraButton = document.querySelector('.mobile-browse-button');
+            function labelCameraButton() {
+                const label = phoneLayout.matches ? '3D Camera' : 'Back To Camera';
+                cameraButton.textContent = cameraButton.title = label;
+                cameraButton.setAttribute('aria-label', label);
+            }
+            labelCameraButton();
+            phoneLayout.addEventListener('change', labelCameraButton);
 
             // Pause render loop when tab hidden; resume when shown
             document.addEventListener('visibilitychange', () => {
@@ -3927,9 +4097,17 @@
 
         // --- MODE SWITCHING ---
         window.toggleMode = function (go3D) {
+            const firstVisit = go3D && !renderer;
             state.is3D = go3D;
-            localStorage.setItem('mode3d', go3D);
+            if (firstVisit && !prepareCamera()) return;
+            if (phoneLayout.matches) {
+                // Restore the selected view on browser Back without changing the desktop preference.
+                const url = new URL(location.href);
+                url.searchParams.set('mode', go3D ? '3d' : '2d');
+                history.replaceState(history.state, '', url);
+            } else localStorage.setItem('mode3d', go3D);
             switchMode(go3D);
+            if (go3D && phoneLayout.matches && !lastCameraPhoto) showCameraPhoto(null, 'preview');
 
             // Update the toggle in settings to reflect reality if changed externally
             updateToggleUI(els.toggles.mode3d, go3D);
@@ -3938,8 +4116,8 @@
         function switchMode(is3D) {
             resetTween?.end();
             document.body.classList.toggle('browsing-photos', !is3D);
-            document.querySelector('.mobile-browse-button').textContent = 'Back To Camera';
             if (is3D && phoneLayout.matches) {
+                syncCameraBrowser();
                 state.hasExplored = true;
                 els.welcome.classList.add('hidden');
             }
@@ -3977,6 +4155,12 @@
             document.getElementById('ui-footer').classList.add('visible');
             sfx.shutter();
 
+            if (!state.is3D) {
+                els.mode2d.inert = false;
+                document.getElementById('browse-collections').focus({ preventScroll: true });
+                return;
+            }
+
             // Sweep down through the orbiting prints and settle behind the camera.
             if (camera && controls) {
                 if (window.PrintOrbit) window.PrintOrbit.arrive();
@@ -3985,6 +4169,19 @@
         };
 
         // --- 3D SCENE SETUP ---
+        function prepareCamera() {
+            try {
+                init3D();
+                setupCameraInteractions();
+                return true;
+            } catch (error) {
+                console.error('[init3D]', error);
+                state.is3D = false;
+                document.querySelector('.mobile-browse-button').hidden = true;
+                return false;
+            }
+        }
+
         function init3D() {
             scene = new THREE.Scene();
             // FIX: Opaque background to prevent darkening
@@ -4811,7 +5008,7 @@
 
             uiCtx.fillStyle = '#8dd2eb';
             uiCtx.font = cameraFont(30);
-            cameraBoxText(uiCtx, cameraMessage || 'SHUTTER: LIVE SPACE / VIEWFINDER: PICTURES',
+            cameraBoxText(uiCtx, cameraTitle(cameraMessage || 'SHUTTER: LIVE SPACE / VIEWFINDER: PICTURES'),
                 { x: 40, y: 1380, w: 1420, h: 100 }, { size: 30 });
             if (uiTexture) uiTexture.needsUpdate = true;
         }
@@ -4893,23 +5090,27 @@
         // safe edges of the viewport, clear of the navigation buttons.
         function cameraFarFrame() {
             const { width, height } = viewportSize();
-            if (!phoneLayout.matches) return { distance: null, offsetY: 0 };
+            if (!phoneLayout.matches) return { distance: null, offsetX: 0, offsetY: 0 };
             const safe = cameraSafeArea(), scale = innerWidth < 768 ? 1 : 1.4;
-            const portrait = height >= width;
-            const top = Math.max(12, safe.top) + (portrait ? 0 : 56);
-            const bottom = Math.max(12, safe.bottom) + (portrait ? 60 : 0);
-            const availW = width - 2 * Math.max(18, safe.left, safe.right);
-            const availH = height - top - bottom;
+            // Use the actual control boundaries, including landscape notches and the home indicator.
+            const panel = cameraBrowser.getBoundingClientRect();
+            const side = getComputedStyle(cameraBrowser).getPropertyValue('--side-panel') === '1';
+            const top = side ? Math.max(10, safe.top) : Math.max(12, safe.top) + 58;
+            const bottom = side ? height - Math.max(10, safe.bottom) : panel.top - 10;
+            const left = Math.max(12, safe.left);
+            const right = side ? panel.left - 10 : width - Math.max(12, safe.right);
+            const availW = right - left, availH = bottom - top;
             const body = { w: 17.1 * scale, h: 14.5 * scale, centerY: 2.33 * scale };
             const pxPerUnit = Math.min(availW / body.w, availH / body.h);
             const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
             return { distance: height / (2 * tangent * pxPerUnit) + 2.1 * scale,
+                offsetX: width / 2 - (left + availW / 2),
                 offsetY: height / 2 - body.centerY * pxPerUnit - (top + availH / 2) };
         }
 
         // refit also resets how far away the visitor stands; pass false to keep their own distance.
         function frameMobileScene(refit = true) {
-            if (!camera || cameraInspection) return;
+            if (!camera || cameraInspection || !state.is3D) return;
             if (camGroup) camGroup.scale.setScalar(innerWidth < 768 ? 1 : 1.4);
             const frame = cameraFarFrame();
             if (refit && frame.distance && controls && state.hasExplored && !cameraTravel) {
@@ -4918,7 +5119,7 @@
                 camera.position.copy(controls.target).addScaledVector(direction.normalize(),
                     THREE.MathUtils.clamp(frame.distance, controls.minDistance, controls.maxDistance));
             }
-            setCameraViewOffset(0, frame.offsetY);
+            setCameraViewOffset(frame.offsetX, frame.offsetY);
         }
 
         function onResize() {
@@ -4957,7 +5158,7 @@
 
         function cameraAnnouncement(message) {
             cameraMessage = message;
-            document.getElementById('camera-action-status').textContent = message;
+            document.getElementById('camera-action-status').textContent = cameraTitle(message);
             updateUI();
         }
 
@@ -4967,7 +5168,13 @@
             if (label === '−') return 'Zoom Out';
             const gallery = cameraCollections.find(name => label === name.toUpperCase() + ' / FULL GALLERY');
             if (gallery) return 'Open ' + gallery[0].toUpperCase() + gallery.slice(1) + ' Gallery';
-            return label.replace(/[A-Z]+/g, word => ['AI', 'LCD', 'EXIF', 'ISO', 'RAW'].includes(word)
+            return cameraTitle(label);
+        }
+
+        // Format legends only. Hit testing still uses the original control IDs.
+        const cameraAcronyms = new Set(['AI', 'LCD', 'EXIF', 'ISO', 'RAW', 'FPS', 'AF', 'EVF', 'WB', 'JPEG', 'MB', 'GPS']);
+        function cameraTitle(label) {
+            return label.replace(/\b[A-Z]+\b/g, word => cameraAcronyms.has(word)
                 ? word : word[0] + word.slice(1).toLowerCase());
         }
 
@@ -4989,7 +5196,7 @@
             control?.meshes.forEach((mesh) => mesh.material.emissive?.setHex(0x12303d));
             hoveredCameraControl = control;
             if (!cameraPhotoBusy) {
-                cameraMessage = control ? control.label.toUpperCase() : '';
+                cameraMessage = control?.label || '';
                 updateUI();
             }
         }
@@ -5060,7 +5267,7 @@
             ctx.lineWidth = 3;
             ctx.strokeRect(x, y, w, h);
             ctx.fillStyle = '#d8eaf0';
-            cameraBoxText(ctx, text, { x, y, w, h }, { size: 36, align: 'center', padding: 14 });
+            cameraBoxText(ctx, displayKeyTitle(text), { x, y, w, h }, { size: 36, align: 'center', padding: 14 });
             zones.push({ x, y, w, h, action, label });
         }
 
@@ -5087,7 +5294,8 @@
             const size = THREE.MathUtils.clamp(h * 0.28, 11, 17);
             ctx.font = cameraFont(size);
             // The full legend where it fits; narrow keys fall back to the short one.
-            const legend = short && ctx.measureText(text).width > w - 10 ? short : text;
+            const fullLegend = cameraTitle(text);
+            const legend = short && ctx.measureText(fullLegend).width > w - 10 ? cameraTitle(short) : fullLegend;
             ctx.fillStyle = '#d8eaf0';
             if (emoji) {
                 cameraBoxText(ctx, emoji, { x, y: y + 2, w, h: h / 2 }, { size: size + 3, align: 'center', padding: 1, min: 8 });
@@ -5112,7 +5320,7 @@
             ctx.fillStyle = '#9dd8e9';
             cameraBoxText(ctx, title, { x: pad, y: pad, w: w * 0.42 - pad, h: head }, { size: head * 0.78, padding: 1, min: 8 });
             ctx.fillStyle = '#aec4ce';
-            cameraBoxText(ctx, status, { x: w * 0.42, y: pad, w: w * 0.58 - pad, h: head }, { size: head * 0.66, align: 'right', padding: 1, min: 7 });
+            cameraBoxText(ctx, cameraTitle(status), { x: w * 0.42, y: pad, w: w * 0.58 - pad, h: head }, { size: head * 0.66, align: 'right', padding: 1, min: 7 });
             const rows = Math.ceil(tiles.reduce((cells, tile) => cells + (tile.span || 1), 0) / columns);
             const cellW = (w - pad * 2 - gap * (columns - 1)) / columns, cellH = (h - top - pad - gap * (rows - 1)) / rows;
             let cell = 0;
@@ -5184,10 +5392,10 @@
                 }
             } else {
                 ctx.fillStyle = '#d8eaf0';
-                cameraBoxText(ctx, cameraPhotoBusy ? 'FOCUSING...' : 'PRESS NEXT SHOT', { x: area.x, y: area.y + area.h * 0.3, w: area.w, h: area.h * 0.2 },
+                cameraBoxText(ctx, cameraPhotoBusy ? 'Focusing…' : 'Press Next Shot', { x: area.x, y: area.y + area.h * 0.3, w: area.w, h: area.h * 0.2 },
                     { size: 16, align: 'center', padding: 2, min: 9 });
                 ctx.fillStyle = '#aec4ce';
-                cameraBoxText(ctx, 'Discover a picture from the portfolio', { x: area.x, y: area.y + area.h * 0.5, w: area.w, h: area.h * 0.16 },
+                cameraBoxText(ctx, 'Discover A Picture From The Portfolio', { x: area.x, y: area.y + area.h * 0.5, w: area.w, h: area.h * 0.16 },
                     { size: 12, align: 'center', padding: 2, min: 8 });
             }
             if (ctx.cameraPhotoLayout) {
@@ -5208,7 +5416,7 @@
                 rows.forEach(([label, value], i) => {
                     const x = body.x + Math.floor(i / perColumn) * cellW, y = body.y + (i % perColumn) * cellH;
                     ctx.fillStyle = '#7eb2c4';
-                    cameraBoxText(ctx, label, { x, y, w: cellW * 0.34, h: cellH }, { size: Math.min(11, cellH * 0.5), padding: 3, min: 6 });
+                    cameraBoxText(ctx, cameraTitle(label), { x, y, w: cellW * 0.34, h: cellH }, { size: Math.min(11, cellH * 0.5), padding: 3, min: 6 });
                     ctx.fillStyle = '#e3eef2';
                     cameraBoxText(ctx, value, { x: x + cellW * 0.34, y, w: cellW * 0.66, h: cellH }, { size: Math.min(14, cellH * 0.62), padding: 3, min: 7 });
                 });
@@ -5234,7 +5442,7 @@
             cameraBoxText(ctx, `${Math.round(cameraLens.focalLength)} mm`, { x: area.x + area.w * 0.78, y: area.y, w: area.w * 0.22, h: strip },
                 { size: strip * 0.72, numeric: true, align: 'right', padding: 2, min: 7 });
             ctx.fillStyle = operable ? '#aec4ce' : '#9dd8e9';
-            cameraBoxText(ctx, !operable ? 'TAP SCREEN TO OPERATE' : cameraMessage || (lastCameraPhoto ? `${lastCameraPhoto.gallery.toUpperCase()} / FRAME ${String(cameraHistoryIndex + 1).padStart(3, '0')}` : 'SWIPE TO BROWSE / PINCH TO ZOOM'),
+            cameraBoxText(ctx, !operable ? 'Tap Screen To Operate' : cameraTitle(cameraMessage || (lastCameraPhoto ? `${lastCameraPhoto.gallery.toUpperCase()} / FRAME ${String(cameraHistoryIndex + 1).padStart(3, '0')}` : 'SWIPE TO BROWSE / PINCH TO ZOOM')),
                 { x: area.x, y: area.y, w: area.w * 0.78, h: strip }, { size: strip * 0.72, padding: 2, min: 7 });
         }
 
@@ -5266,7 +5474,7 @@
                     ctx.restore();
                     ctx.strokeStyle = '#557c8d'; ctx.lineWidth = 1; ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
                 };
-                cameraTouchGrid(ctx, keys, 'THEDOSHOOTS', status || 'PHOTOGRAPHY BY TIMOTHY DO', 3, [
+                cameraTouchGrid(ctx, keys, 'TheDoShoots', status || 'Photography By Timothy Do', 3, [
                     { draw: portrait },
                     { label: 'DISCOVER', emoji: cameraHomeEmojis.discover, span: 2, primary: true, action: () => selectCameraCollection(-1) },
                     ...cameraCollections.map(name => ({ label: `${name.toUpperCase()} / FULL GALLERY`,
@@ -5274,13 +5482,13 @@
                     { label: 'LIVE SPACE', short: 'SPACE', emoji: cameraHomeEmojis.space, action: () => setCameraSource('space') }
                 ], w, h, pad);
             } else if (display === 'galleries') {
-                cameraTouchGrid(ctx, keys, 'FULL GALLERIES', status, 3, [
+                cameraTouchGrid(ctx, keys, 'Full Galleries', status, 3, [
                     ...cameraCollections.map(name => ({ label: `${name.toUpperCase()} / FULL GALLERY`, text: `${name.toUpperCase()}`,
                         short: name.toUpperCase(), action: () => openCameraGallery(name) })),
                     home
                 ], w, h, pad);
             } else if (display === 'settings') {
-                cameraTouchGrid(ctx, keys, 'CAMERA MENU', status, 2, [
+                cameraTouchGrid(ctx, keys, 'Camera Menu', status, 2, [
                     { label: `SOURCE / ${cameraSource === 'space' ? 'SPACE' : 'PORTFOLIO'}`, action: () => setCameraSource(cameraSource === 'space' ? 'portfolio' : 'space') },
                     { label: `STAR DRIFT / ${state.rendering.starMotion ? 'ON' : 'OFF'}`, on: state.rendering.starMotion, action: () => runCameraAction('custom') },
                     { label: `ASTEROIDS / ${state.rendering.asteroids ? 'ON' : 'OFF'}`, on: state.rendering.asteroids, action: () => toggleCameraAsteroids() },
@@ -5669,7 +5877,7 @@
                 cameraScreenButton(ctx, zones, cameraAI.visible ? 'CLOSE AI' : 'AI INSPECT', 965, headerTop, finder ? 430 : 490, 88, () => inspectCameraPhoto());
             else if (cameraLiveView && cameraCaptures.length)
                 cameraScreenButton(ctx, zones, `REVIEW / ${cameraCaptures.length}`, 965, headerTop, finder ? 430 : 490, 88, () => showCameraPhoto(cameraCaptures.at(-1), 'history'));
-            else cameraBoxText(ctx, cameraLiveView ? 'LIVE SCENE' : gallery, { x: 965, y: headerTop, w: finder ? 430 : 490, h: 88 }, { size: 38, align: 'right' });
+            else cameraBoxText(ctx, cameraLiveView ? 'Live Scene' : cameraTitle(gallery), { x: 965, y: headerTop, w: finder ? 430 : 490, h: 88 }, { size: 38, align: 'right' });
             ctx.fillStyle = '#d8eaf0'; ctx.font = cameraFont(36, true); ctx.textAlign = 'center';
             cameraBoxText(ctx, `${Math.round(cameraLens.focalLength)} mm`, { x: 650, y: headerTop, w: 200, h: 88 }, { size: 36, numeric: true, align: 'center' });
             ctx.textAlign = 'left';
@@ -5714,9 +5922,9 @@
                     }
                 } else {
                     ctx.textAlign = 'center'; ctx.font = cameraFont(48); ctx.fillStyle = '#d8eaf0';
-                    cameraText(ctx, cameraPhotoBusy ? 'FOCUSING...' : 'PRESS THE SHUTTER', 750, 650);
+                    cameraText(ctx, cameraPhotoBusy ? 'Focusing…' : 'Press The Shutter', 750, 650);
                     ctx.font = cameraFont(34);
-                    cameraText(ctx, 'Discover a picture from the portfolio', 750, 730);
+                    cameraText(ctx, 'Discover A Picture From The Portfolio', 750, 730);
                     ctx.textAlign = 'left';
                 }
                 ctx.strokeStyle = cameraPhotoBusy ? '#dbb575' : '#99cfad';
@@ -5731,7 +5939,7 @@
                     cameraMetadataRows(lastCameraPhoto).forEach(([label, value], i) => {
                         const y = 170 + i * 170;
                         ctx.fillStyle = '#7eb2c4'; ctx.font = cameraFont(28);
-                        cameraBoxText(ctx, label, { x: 85, y, w: 1330, h: 62 }, { size: 28 });
+                        cameraBoxText(ctx, cameraTitle(label), { x: 85, y, w: 1330, h: 62 }, { size: 28 });
                         ctx.fillStyle = '#e3eef2'; ctx.font = cameraFont(40);
                         cameraBoxText(ctx, value, { x: 85, y: y + 62, w: 1330, h: 104 }, { size: 40 });
                     });
@@ -5752,7 +5960,7 @@
                 }
                 const fullGallery = !isLive && !cameraPhotoBusy && cameraCollections.includes(lastCameraPhoto?.gallery) ? lastCameraPhoto.gallery : null;
                 ctx.fillStyle = '#aec4ce'; ctx.font = cameraFont(30);
-                cameraBoxText(ctx, cameraMessage || (lastCameraPhoto ? `${lastCameraPhoto.gallery.toUpperCase()} / FRAME ${String(cameraHistoryIndex + 1).padStart(3, '0')}` : 'V: VIEWFINDER / ENTER: SHUTTER'),
+                cameraBoxText(ctx, cameraTitle(cameraMessage || (lastCameraPhoto ? `${lastCameraPhoto.gallery.toUpperCase()} / FRAME ${String(cameraHistoryIndex + 1).padStart(3, '0')}` : 'V: VIEWFINDER / ENTER: SHUTTER')),
                     { x: fullGallery ? 600 : 45, y: 1240, w: fullGallery ? 855 : 1410, h: 90 }, { size: 30 });
                 if (fullGallery) cameraScreenButton(ctx, zones, 'OPEN FULL GALLERY', 55, 1240, 510, 90, () => openCameraGallery(fullGallery));
                 cameraScreenButton(ctx, zones, '−', 560, headerTop, 90, 88, () => setCameraLensZoom(cameraZoom - 5));
@@ -5914,12 +6122,14 @@
             stopCameraTravel();
             cameraTravel = true;
             const saved = cameraReturnPose;
-            setCameraViewOffset(0, cameraFarFrame().offsetY, immediate ? 0 : 700);
+            const frame = cameraFarFrame();
+            setCameraViewOffset(frame.offsetX, frame.offsetY, immediate ? 0 : 700);
             moveCameraTo(saved.position, saved.target, immediate ? 0 : 700, () => {
                 controls.minDistance = saved.minDistance;
                 controls.enabled = true;
                 cameraInspection = null;
                 document.body.classList.remove('camera-inspecting');
+                syncCameraBrowser();
                 // Back to the establishing view, at the distance the visitor left it.
                 frameMobileScene(saved.refit === true);
                 cameraReturnPose = null;
@@ -6296,11 +6506,13 @@
         }
 
         async function showCameraPhoto(photo = null, kind = 'discover') {
-            if (cameraPhotoBusy) return;
+            // A new thumbnail tap supersedes a pending preview via cameraPhotoRequest.
+            if (cameraPhotoBusy && kind !== 'preview') return;
             cancelCameraInspectionAI(); cameraLiveView = false;
             cameraPhotoBusy = true;
             cameraDisplay = 'photo';
             const request = ++cameraPhotoRequest;
+            syncCameraBrowser();
             cameraAnnouncement('FOCUSING...');
             try {
                 const selected = photo || await randomCameraPhoto();
@@ -6331,7 +6543,7 @@
             } catch (error) {
                 if (request === cameraPhotoRequest) cameraAnnouncement(error.message);
             } finally {
-                if (request === cameraPhotoRequest) { cameraPhotoBusy = false; updateUI(); }
+                if (request === cameraPhotoRequest) { cameraPhotoBusy = false; syncCameraBrowser(); updateUI(); }
             }
         }
 
@@ -6609,12 +6821,139 @@
         };
 
 
+        // Project the sky into the full viewport. The trail length is based on
+        // exposure time, independent of the device's actual frame rate.
+        function phoneStarfield(ctx, intro, lowPower) {
+            const tau = Math.PI * 2;
+            const stars = Array.from({ length: lowPower ? 440 : 900 }, () => ({
+                x: Math.random() - .5, y: Math.random() - .5, z: Math.random(),
+                size: .3 + Math.random() ** 4 * 1.3,
+                color: ['#75dfff', '#aabfff', '#ffdbb5', '#f5fcff', '#ffffff'][Math.floor(Math.random() * 5)]
+            }));
+            const smooth = t => {
+                const v = Math.min(1, Math.max(0, t));
+                return v * v * (3 - 2 * v);
+            };
+            let width, height, x, y, radius, halo;
+            function resize() {
+                width = intro.clientWidth;
+                height = intro.clientHeight;
+                x = width / 2;
+                // offsetTop is unaffected by the title's animated scale.
+                const title = intro.querySelector('.warp-text');
+                const margin = parseFloat(getComputedStyle(title).marginTop);
+                const gap = Math.min(30, Math.max(16, height * .03));
+                radius = (margin - gap) / 2;
+                y = title.offsetTop - gap - radius;
+                halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+                halo.addColorStop(0, '#d6ffff');
+                halo.addColorStop(.06, '#6ceaff');
+                halo.addColorStop(.24, '#248aff88');
+                halo.addColorStop(1, '#304ee000');
+            }
+            function glow(w, h, opacity) {
+                ctx.save();
+                ctx.globalAlpha = opacity;
+                ctx.scale(w, h);
+                ctx.fillStyle = halo;
+                ctx.fillRect(-1, -1, 2, 2);
+                ctx.restore();
+            }
+            function aperture(t) {
+                const unlock = smooth((t - 2700) / 980);
+                ctx.save();
+                ctx.globalAlpha = smooth(t / 430) * (1 - unlock);
+                const r = radius * (.6 + .4 * smooth(t / 800) + unlock ** 3 * 5);
+                ctx.rotate(-.9 * (1 - smooth(t / 1350)) + .00011 * t + unlock * 1.7);
+                ctx.strokeStyle = '#a1eeff';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let i = 0; i < 60; i++) {
+                    const a = i * tau / 60;
+                    const inner = r * (i % 5 ? .955 : .88);
+                    ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+                    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+                }
+                ctx.stroke();
+                // Each straight blade meets the next at a vertex of the iris.
+                const opening = .07 + .27 * smooth((t - 150) / 850) + unlock * .34;
+                const angle = Math.acos(opening * Math.cos(tau / 12) / .8) - tau / 12;
+                for (let i = 0; i < 6; i++) {
+                    ctx.rotate(tau / 6);
+                    ctx.beginPath();
+                    ctx.moveTo(r * opening, 0);
+                    ctx.arc(0, 0, r * .8, -angle, tau / 6 - angle - .046);
+                    ctx.lineTo(r * opening * Math.cos(tau / 6), r * opening * Math.sin(tau / 6));
+                    ctx.closePath();
+                    ctx.fillStyle = i % 2 ? '#bceeff' : '#f3fcff';
+                    ctx.fill();
+                    ctx.strokeStyle = '#0a2946';
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+            function meteor(t) {
+                const progress = (t - 480) / 1020;
+                if (progress <= 0 || progress >= 1) return;
+                ctx.save();
+                ctx.translate(width * (.91 - .74 * progress) - x, y * (.14 + .53 * progress) - y);
+                ctx.rotate(-Math.atan2(y * .53, width * .74));
+                const length = Math.min(width * .3, 170);
+                const trail = ctx.createLinearGradient(0, 0, length, 0);
+                trail.addColorStop(0, '#eaffff');
+                trail.addColorStop(.18, '#70daff99');
+                trail.addColorStop(1, '#649fff00');
+                ctx.globalAlpha = Math.sin(progress * Math.PI);
+                ctx.fillStyle = trail;
+                ctx.fillRect(0, -.7, length, 1.4);
+                glow(13, 6, ctx.globalAlpha);
+                ctx.restore();
+            }
+            function draw(t) {
+                const warp = smooth((t - 1950) / 1880);
+                // A brief exposure as the iris opens, then recede before the signature appears.
+                const flare = smooth((t - 3260) / 540);
+                const light = 1 - smooth((t - 3800) / 450);
+                const distance = t * .000035 + Math.max(0, (t - 1850) / 2200) ** 3 * 1.55;
+                ctx.clearRect(0, 0, width, height);
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.globalCompositeOperation = 'lighter';
+                glow(radius * 4 + width * .5 * warp, radius * 4 + height * .5 * warp, (.34 + .24 * warp) * light);
+                ctx.lineCap = 'round';
+                for (const star of stars) {
+                    const z = 1 - ((star.z + distance) % 1);
+                    const dx = star.x * width / z;
+                    const dy = star.y * height / z;
+                    if (Math.abs(dx) > width * .85 || dy < -y * 1.65 || dy > (height - y) * 1.65) continue;
+                    const tail = z / (z + .001 + .145 * warp);
+                    ctx.globalAlpha = Math.min(1, (1 - z) * 1.6) * (.64 + .36 * warp);
+                    ctx.strokeStyle = star.color;
+                    ctx.lineWidth = star.size * (1.25 - z * .7 + warp * .6);
+                    ctx.beginPath();
+                    ctx.moveTo(dx * tail, dy * tail);
+                    ctx.lineTo(dx, dy);
+                    ctx.stroke();
+                }
+                meteor(t);
+                glow(width * .52, 2 + warp * 3, (.55 + .35 * warp) * light);
+                glow(radius * .24, radius * .24, .95 * light);
+                if (flare) glow(width * flare, height * flare, .65 * flare * light);
+                ctx.globalCompositeOperation = 'source-over';
+                aperture(t);
+                ctx.restore();
+            }
+            return { resize, draw };
+        }
+
         let splashRunning = false;
         function initSpaceIntro(replay = false) {
             if (splashRunning) return;
             const mobile = phoneLayout.matches;
             const directEntry = new URLSearchParams(location.search);
-            if (!replay && ((!mobile && !state.is3D) || (mobile && (directEntry.has('mode') || directEntry.has('settings'))))) {
+            // A fresh phone visit plays the intro over the 2D landing page.
+            const skipIntro = mobile ? directEntry.has('mode') || directEntry.has('settings') : !state.is3D;
+            if (!replay && skipIntro) {
                 document.getElementById('space-intro').style.display = 'none';
                 return;
             }
@@ -6626,9 +6965,20 @@
                 if (sceneMotionPreference.matches) return true;
                 return profile?.animations === false && !(mobile && profile.selectedProfile === 'auto');
             };
+            const phoneWelcome = mobile && !state.is3D;
+            if (phoneWelcome) {
+                state.hasExplored = false;
+                els.mode2d.inert = true;
+                els.welcome.inert = true;
+                // Match the phone's reading and tab order to the visual hierarchy.
+                els.welcome.querySelector('.social-row').before(els.welcome.querySelector('.welcome-buttons'));
+                els.welcome.classList.remove('hidden');
+                document.getElementById('welcome-watermark').classList.remove('revealing');
+            }
             splashRunning = true;
+            intro.classList.toggle('phone-intro', mobile);
             intro.classList.add('playing');
-            skip.textContent = mobile ? 'Enter Portfolio' : 'Skip';
+            skip.textContent = mobile ? 'Continue' : 'Skip';
             skip.title = skip.textContent;
             if (replay || mobile) {
                 intro.classList.remove('intro-fading');
@@ -6641,33 +6991,37 @@
             const ctx = canvas.getContext('2d');
 
             let width, height, cx, cy;
-            const stars = [];
             const lowPower = window.SitePerformance?.current?.animations === false;
-            const numStars = lowPower ? 400 : mobile ? 850 : 1500;
+            const flight = mobile && !motionOff() ? phoneStarfield(ctx, intro, lowPower) : null;
 
             // Physics & Animation State
             const targetSpeed = 80;
             const started = performance.now();
             let lastFrame = started;
-            let animateIntro = true;
+            let finishing = false;
+            let animationFrame;
 
             function hideSplash() {
+                cancelAnimationFrame(animationFrame);
+                window.removeEventListener('resize', resize);
                 const returnFocus = replay && document.activeElement === skip;
                 intro.style.display = 'none';
                 intro.classList.remove('static-splash', 'playing');
                 splashRunning = false;
                 if (!replay) showCameraHint();
-                if (returnFocus) document.getElementById('btn-controls-toggle').focus();
+                if (phoneWelcome) {
+                    els.welcome.inert = false;
+                    els.welcome.querySelector('.explore-btn').focus({ preventScroll: true });
+                } else if (returnFocus) document.getElementById('btn-controls-toggle').focus();
             }
 
             let splashTimer;
             const skipSplash = () => finish({ fade: mobile && !motionOff() });
             function finish({ fade = false } = {}) {
-                if (!animateIntro) return;
-                animateIntro = false;
+                if (finishing) return;
+                finishing = true;
                 clearTimeout(splashTimer);
                 skip.removeEventListener('click', skipSplash);
-                window.removeEventListener('resize', resize);
                 document.getElementById('welcome-watermark').classList.add('revealing');
                 if (fade) {
                     intro.classList.add('intro-fading');
@@ -6694,11 +7048,14 @@
                 canvas.width = Math.round(width * ratio);
                 canvas.height = Math.round(height * ratio);
                 ctx.scale(ratio, ratio);
+                flight?.resize();
             }
             window.addEventListener('resize', resize);
             resize();
 
-            // Fixed depth keeps the flight speed consistent across screen sizes and rotations.
+            // Only the desktop scene needs the original perspective starfield.
+            const stars = [];
+            const numStars = mobile ? 0 : lowPower ? 400 : 1500;
             const depth = 1200;
             function resetStar(star) {
                 star.x = (Math.random() - 0.5) * depth * 1.5;
@@ -6714,22 +7071,28 @@
             }
 
             function update(now) {
-                if (!animateIntro) return;
+                // Keep the mobile stars moving while the welcome screen fades in.
+                if (finishing && !flight) return;
                 if (motionOff() || intro.style.display === 'none') {
                     finish();
                     return;
                 }
 
+                if (flight) {
+                    flight.draw(Math.max(0, now - started));
+                    animationFrame = requestAnimationFrame(update);
+                    return;
+                }
                 ctx.fillStyle = '#000000';
                 ctx.fillRect(0, 0, width, height);
 
-                // Match the four-second title sequence even on slower phone GPUs.
+                // Desktop starfield.
                 const elapsed = now - started;
                 const frameStep = Math.min(3, (now - lastFrame) / (1000 / 60));
                 lastFrame = now;
                 const acceleration = Math.max(0, Math.min(1, (elapsed - 650) / 1550));
                 const speed = elapsed < 650 ? 0.1 + 1.9 * elapsed / 650 : 2 * Math.pow(40, acceleration);
-                const shakeStrength = acceleration * (mobile ? 2 : 4.7);
+                const shakeStrength = acceleration * 4.7;
 
                 // --- DRAWING ---
 
@@ -6784,11 +7147,11 @@
                 }
 
                 ctx.restore(); // Undo camera shake
-                requestAnimationFrame(update);
+                animationFrame = requestAnimationFrame(update);
             }
 
-            splashTimer = setTimeout(() => finish({ fade: true }), 4200);
-            requestAnimationFrame(update);
+            splashTimer = setTimeout(() => finish({ fade: true }), mobile ? 4000 : 4200);
+            animationFrame = requestAnimationFrame(update);
         }
     </script>
     <script type="module" src="./assets/js/gallery-hand-controls.js"></script>

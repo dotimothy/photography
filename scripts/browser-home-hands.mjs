@@ -11,6 +11,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await page.addInitScript(() => {
         const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        localStorage.setItem('portfolioShowMobileHandButton', 'on');
         localStorage.setItem('portfolioHandTrackingAutoStart', 'on');
         sessionStorage.setItem('portfolioHandControls', 'on');
         localStorage.setItem('portfolioHandGestureMode', 'shortcuts'); // Older sessions use the unified controls too.

@@ -135,14 +135,15 @@ footer a:hover { color: var(--cyan); text-decoration: underline; }
     .featured { --step: 2; }
     .feature-link { --step: 3; }
     .link-row { --step: 4; }
-    .link-row.contact { --step: 5; }
-    .socials { --start: 6; }
-    .extra-socials { --start: 10; }
+    .link-row.booking { --step: 5; }
+    .link-row.contact { --step: 6; }
+    .socials { --start: 7; }
+    .extra-socials { --start: 11; }
     .socials a:first-child { --step: var(--start); }
     .socials a:nth-child(2) { --step: calc(var(--start) + 1); }
     .socials a:nth-child(3) { --step: calc(var(--start) + 2); }
     .socials a:nth-child(4) { --step: calc(var(--start) + 3); }
-    footer { --step: 14; }
+    footer { --step: 15; }
     .typing-cursor {
         display: inline-block;
         height: .9em;

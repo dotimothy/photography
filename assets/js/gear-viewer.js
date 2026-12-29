@@ -20,6 +20,9 @@ const lenses = {
         [.32, 3.03, 'silver'], [1.5, 3.05], [3.25, 3.23, 'TAMRON'], [4.36, 3.34, 'fine'],
         [5.72, 3.55], [6.95, 3.70, '70   100   135   200   300'], [12.98, 3.85, 'rubber'],
         [14.8, 3.82]] },
+    'viltrox-20': { face: 'VILTROX   AF 20/2.8 FE', filter: 52, stations: [
+        [.42, 2.97, 'silver'], [1.05, 3.04], [2.46, 3.23, 'VILTROX'], [3.16, 3.24, 'AF 20/2.8 FE'],
+        [5.34, 3.25, 'fine'], [5.95, 3.19]] },
     samyang: { face: 'SAMYANG   12mm 1:2.0 NCS CS', filter: 67, stations: [
         [.55, 2.97], [1.28, 3.04, '22  16  11  8  5.6  4  2.8  2'], [1.82, 3.19],
         [2.58, 3.34, '∞   2   1   0.7   0.5   0.3'], [4.49, 3.48, 'rubber'],
@@ -241,6 +244,36 @@ function gearModels(THREE) {
         return mesh(group,geometry,black,0,0,z);
     }
 
+    // Flat-topped video body with a front record button and hinged rear display.
+    function canonR50V(group) {
+        box(group,11.8,6.65,3.25,.54,black);
+        box(group,2.42,6.2,2.1,.62,grip,-4.68,-.1,1.61);
+        const mountX = .32;
+        cylinder(group,3.15,3.23,.34,black,mountX,0,1.79);
+        cylinder(group,3.02,3.02,.18,edge,mountX,0,2.04);
+        cylinder(group,2.66,2.66,.06,grip,mountX,0,2.16);
+        box(group,2.24,1.49,.08,.04,material(0x547475,.17,.35),mountX,0,2.21);
+        for (const angle of [.63,2.51,3.77,5.65]) {
+            cylinder(group,.095,.095,.03,black,mountX+2.84*Math.cos(angle),2.84*Math.sin(angle),2.14);
+        }
+        cylinder(group,.1,.1,.04,red,mountX,2.83,2.14);
+        badge(group,'Canon',1.92,.67,4.54,2.58,1.69,'italic bold 84px Georgia');
+        badge(group,'EOS',1.11,.48,4.54,-1.83,1.69);
+        badge(group,'R50 V',1.36,.4,4.54,-2.38,1.69);
+        cylinder(group,.49,.49,.12,grip,4.46,.46,1.71);
+        cylinder(group,.33,.33,.10,red,4.46,.46,1.82);
+        box(group,1.76,.12,1.64,.06,grip,0,3.41,-.3);
+        for (const x of [-.82,.82]) box(group,.14,.16,1.64,.04,edge,x,3.53,-.3);
+        cylinder(group,.81,.81,.4,barrelFinish('fine'),-3.08,3.46,-.37).rotation.x=0;
+        cylinder(group,.52,.54,.18,red,-4.66,3.39,1.05).rotation.x=0;
+        box(group,7.46,5.1,.38,.24,grip,1.44,-.27,-1.8);
+        box(group,6.75,4.48,.12,.12,screen,1.44,-.27,-2.02);
+        box(group,.45,4.42,.4,.14,black,5.42,-.27,-1.8);
+        for (const [x,y,r] of [[-3.82,-.38,.92],[-3.82,-.38,.37],[-3.82,1.56,.31],[-4.8,-2.38,.29],[-2.82,-2.38,.29]]) {
+            cylinder(group,r,r,.16,black,x,y,r<.4 && y===-.38 ? -1.87 : -1.73);
+        }
+    }
+
     function cameraBody(group, sony) {
         const front = sony ? 1.94 : 2.25;
         box(group,12.8,sony ? 7.2 : 7.65,front*2,sony ? .38 : .85,black);
@@ -369,7 +402,18 @@ function gearModels(THREE) {
 
     return (id) => {
         const group = new THREE.Group();
-        if (lenses[id]) lens(group, lenses[id]);
+        if (id === 'ef-eos-r') {
+            // Revolve the hollow adapter and its metal flange around the optical axis.
+            const ring = (profile, finish) => {
+                const points = profile.map(([r,z]) => new THREE.Vector2(r,z));
+                mesh(group, new THREE.LatheGeometry(points,96),finish).rotation.x = Math.PI / 2;
+            };
+            ring([[2.55,0],[3.16,0],[3.48,2.2],[2.55,2.2],[2.55,0]], black);
+            ring([[2.6,2.2],[3.32,2.2],[3.32,2.4],[2.6,2.4],[2.6,2.2]], edge);
+            cylinder(group,.115,.115,.05,red,0,3.15,2.41);
+            box(group,.48,1.18,.88,.16,grip,3.36,0,1.56);
+        } else if (lenses[id]) lens(group, lenses[id]);
+        else if (id === 'canon-r50v') canonR50V(group);
         else if (id === 'sony-a7' || id === 'canon-t5') cameraBody(group, id === 'sony-a7');
         else phone(group, id === 'samsung');
         return group;
@@ -405,8 +449,87 @@ async function start() {
         renderer.render(scene, camera);
     }
 
+    const lensSelect = document.getElementById('gear-lens');
+    const lensLink = document.getElementById('gear-lens-link');
+    const attach = document.getElementById('gear-attach');
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const catalog = new Map(products.map(item => [item.dataset.gear, item]));
+    const name = id => catalog.get(id).textContent.trim().replace(/\s+/g, ' ');
+    // The origin of each lens is its rear flange. Mount centers are in body coordinates.
+    const mounts = {
+        'sony-a7': { center: [.58, -.25, 2.67], system: 'Sony E' },
+        'canon-t5': { center: [.58, -.25, 2.98], system: 'Canon EF' },
+        'canon-r50v': { center: [.32, 0, 2.22], system: 'Canon EF', adapter: true },
+    };
+    const canonLenses = new Set(['canon-18', 'canon-70']);
+    const phones = document.createElement('optgroup');
+    phones.label = 'Mobile';
+    for (const id of catalog.keys()) {
+        if (lenses[id]) continue;
+        (mounts[id] ? select : phones).append(new Option(name(id), id));
+    }
+    select.add(new Option('Lens Only', ''));
+    select.append(phones);
+
+    function chooseBody() {
+        const body = select.value;
+        const mount = mounts[body];
+        const previous = lensSelect.value;
+        document.getElementById('gear-lens-field').hidden = Boolean(body && !mount);
+        lensSelect.replaceChildren();
+        if (mount) lensSelect.add(new Option('Body Only', ''));
+        for (const id of catalog.keys()) {
+            if (!lenses[id] || (body && !mount)) continue;
+            if (mount && canonLenses.has(id) !== (mount.system === 'Canon EF')) continue;
+            lensSelect.add(new Option(name(id), id));
+        }
+        const available = [...lensSelect.options].map(option => option.value);
+        if (previous && available.includes(previous)) lensSelect.value = previous;
+        else if (mount) lensSelect.selectedIndex = 1;
+        showProduct();
+    }
+
+    let frame, progress, assembly, isAttached;
+    function positionParts(value) {
+        progress = value;
+        const { lens, adapter, origin, center, radius } = assembly;
+        // Slide along the optical axis, then twist into the bayonet lock.
+        const slide = THREE.MathUtils.smoothstep(value, 0, .76);
+        const lock = THREE.MathUtils.smoothstep(value, .76, 1);
+        const gap = 6 * (1 - slide);
+        if (adapter) adapter.position.z = origin.z + gap * .45;
+        lens.position.z = origin.z + (adapter ? 2.4 : 0) + gap;
+        lens.rotation.y = -.72 * (1 - lock);
+        const scale = 2.06 / (radius + gap / 2);
+        model.scale.setScalar(scale);
+        model.position.copy(center);
+        model.position.z += gap / 2;
+        model.position.multiplyScalar(-scale);
+        draw();
+    }
+
+    function mountLens(attached) {
+        cancelAnimationFrame(frame);
+        isAttached = attached;
+        attach.textContent = attached ? 'Detach Lens' : 'Attach Lens';
+        const start = performance.now();
+        const from = progress, to = Number(attached);
+        const duration = 1100 * Math.abs(to - from);
+        function step(now) {
+            const t = motion.matches || !duration ? 1 : THREE.MathUtils.clamp((now - start) / duration, 0, 1);
+            positionParts(from + (to - from) * t);
+            if (t < 1) frame = requestAnimationFrame(step);
+        }
+        step(start);
+    }
+
     function showProduct() {
-        const product = products[select.selectedIndex];
+        cancelAnimationFrame(frame);
+        const body = select.value;
+        const lensId = lensSelect.value;
+        const mount = mounts[body];
+        const pair = Boolean(mount && lensId);
+        const ids = [body, lensId].filter(Boolean);
         if (model) {
             pivot.remove(model);
             const materials = new Set();
@@ -419,28 +542,57 @@ async function start() {
                 surface.dispose();
             }
         }
-        model = build(product.dataset.gear);
-        const bounds = new THREE.Box3().setFromObject(model);
-        const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+        model = build(ids[0]);
+        assembly = null;
+        if (pair) {
+            const origin = new THREE.Vector3(...mount.center);
+            const lens = build(lensId);
+            lens.rotation.x = Math.PI / 2;
+            lens.position.copy(origin);
+            model.add(lens);
+            let adapter;
+            if (mount.adapter) {
+                adapter = build('ef-eos-r');
+                adapter.position.copy(origin);
+                model.add(adapter);
+                lens.position.z += 2.4;
+            }
+            assembly = { lens, adapter, origin };
+        }
+        const sphere = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere());
         const size = 2.06 / sphere.radius;
         model.scale.setScalar(size);
         model.position.copy(sphere.center).multiplyScalar(-size);
         pivot.add(model);
-        const id = product.dataset.gear;
-        yaw = lenses[id] ? .05 : id === 'samsung' || id === 'pixel' ? -.30 : .38;
-        pitch = lenses[id] ? .46 : .24;
-        link.href = product.href;
-        selectedSpecs.replaceChildren(product.closest('li').querySelector('dl').cloneNode(true));
-        stage.title = `${select.selectedOptions[0].textContent} · Rotate 3D View`;
+        yaw = pair ? .96 : !body ? .05 : mount ? .38 : -.30;
+        pitch = !body ? .46 : .24;
+        link.hidden = !body;
+        if (body) link.href = catalog.get(body).href;
+        link.textContent = mount ? 'View Camera' : 'View Phone';
+        lensLink.hidden = !lensId;
+        if (lensId) lensLink.href = catalog.get(lensId).href;
+        selectedSpecs.replaceChildren();
+        for (const id of ids) {
+            const heading = document.createElement('strong');
+            heading.textContent = name(id);
+            selectedSpecs.append(heading, catalog.get(id).closest('li').querySelector('dl').cloneNode(true));
+        }
+        stage.title = ids.map(name).join(' + ') + ' · Rotate 3D View';
         stage.setAttribute('aria-label', stage.title);
         stage.setAttribute('aria-description', 'Use the arrow keys to rotate.');
-        draw();
+        document.getElementById('gear-mount').textContent = pair && mount.adapter
+            ? 'Requires the EF-EOS R adapter shown here.' : '';
+        attach.hidden = !pair;
+        if (pair) {
+            assembly.center = sphere.center;
+            assembly.radius = sphere.radius;
+            progress = 0;
+            mountLens(true);
+        } else draw();
     }
-
-    for (const [index, product] of products.entries()) {
-        select.add(new Option(product.textContent.trim().replace(/\s+/g, ' '), String(index)));
-    }
-    select.addEventListener('change', showProduct);
+    select.addEventListener('change', chooseBody);
+    lensSelect.addEventListener('change', showProduct);
+    attach.addEventListener('click', () => mountLens(!isAttached));
 
     function rotateBy(dx, dy) {
         yaw += dx * .012;
@@ -478,7 +630,7 @@ async function start() {
         renderer.setSize(stage.clientWidth, stage.clientHeight, false);
         draw();
     }).observe(stage);
-    showProduct();
+    chooseBody();
 }
 
 const observer = new IntersectionObserver(entries => {

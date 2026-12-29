@@ -6,6 +6,22 @@ from modules import builder
 
 
 class GalleryNavigationTests(unittest.TestCase):
+    def test_title_keeps_the_elements_used_by_gallery_startup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            template = root / 'template'
+            template.mkdir()
+            (template / 'index.html').write_text(
+                '<html><head><title>Gallery</title></head><body><h1 id="title">\n'
+                '<span class="gallery-emoji" aria-hidden="true">🪐</span>\n'
+                '<span class="gallery-name">Gallery</span></h1></body></html>', encoding='utf-8')
+            builder.generate_site(['food'], {'food': ['photo.jpg']}, {'food': {'photo': {}}},
+                                  str(root / 'portfolios'), str(template))
+            page = (root / 'portfolios/food/index.html').read_text(encoding='utf-8')
+            self.assertIn('<title>🍱 Food</title>', page)
+            self.assertIn('<span class="gallery-emoji" aria-hidden="true">🍱</span>', page)
+            self.assertIn('<span class="gallery-name">Food</span>', page)
+
     def test_generated_gallery_and_immersive_viewer_have_a_return_link(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

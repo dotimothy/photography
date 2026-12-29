@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#080c14">
     <title>Contact | TheDoShoots</title>
-    <link rel="stylesheet" href="./assets/css/contact.css?v=contact6">
+    <link rel="stylesheet" href="./assets/css/contact.css?v=contact12">
     <script src="./assets/js/typed-heading.js?v=2" defer></script>
-    <script src="./assets/js/contact.js?v=contact4" defer></script>
+    <script src="./assets/js/contact.js?v=contact11" defer></script>
     <link rel="stylesheet" href="./assets/css/hand-controls.css">
     <script type="module" src="./assets/js/gallery-hand-controls.js"></script>
     <script data-goatcounter="https://thedoshoots.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
@@ -28,7 +28,7 @@
             <h1>Let’s Create <span class="heading-accent">Together</span></h1>
         </header>
         <div class="inquiry-panel">
-            <form id="contact-form" class="contact-form" aria-label="Photography Inquiry Form"
+            <form id="contact-form" data-submit-url="" class="contact-form" aria-label="Photography Inquiry Form"
                 action="https://docs.google.com/forms/d/e/1FAIpQLScDb_rED6Yhch5NyzGZmKO_rNjGK6y7ZpfOf2-mS-5jS5yRuA/viewform" method="get" target="_blank" rel="noreferrer">
                 <div class="full-row inquiry-progress">
                     <h2>Start An Inquiry</h2>
@@ -57,20 +57,20 @@
                 <label class="full-row" id="other-inquiry" hidden>Other Inquiry Type
                     <input name="entry.265513338.other_option_response" placeholder="For example, prints" disabled>
                 </label>
-                <fieldset class="full-row inquiry-branch" data-kind="Photoshoot (San Jose, CA)" hidden disabled>
+                <fieldset class="full-row inquiry-branch" data-page="1" data-kind="Photoshoot (San Jose, CA)" hidden disabled>
                     <legend>Photoshoot Details</legend>
                     <p class="full-row inquiry-note">Your preferred date is a request. I’ll confirm availability and pricing separately.</p>
                     <label>Session Type
-                        <select name="entry.1273134022" required>
+                        <select id="session-type" name="entry.1273134022" required>
                             <option value="">Select A Session Type</option>
-                            <option>Portraits</option>
-                            <option>Graduation</option>
-                            <option>Couples</option>
-                            <option>Family</option>
-                            <option>Events</option>
-                            <option>Automotive</option>
-                            <option>Professional Headshots</option>
-                            <option>Other</option>
+                            <option data-samples="portrait">Portraits</option>
+                            <option data-samples="portrait">Graduation</option>
+                            <option data-samples="portrait">Couples</option>
+                            <option data-samples="portrait">Family</option>
+                            <option data-samples="event">Events</option>
+                            <option data-samples="portrait commercial">Automotive</option>
+                            <option data-samples="portrait commercial">Professional Headshots</option>
+                            <option data-samples="portrait event commercial">Other</option>
                         </select>
                     </label>
                     <label>Preferred Location
@@ -107,7 +107,7 @@
                         </select>
                     </label>
                 </fieldset>
-                <fieldset class="full-row inquiry-branch" data-kind="Photo Editing" hidden disabled>
+                <fieldset class="full-row inquiry-branch" data-page="2" data-kind="Photo Editing" hidden disabled>
                     <legend>Photo Editing</legend>
                     <label>Type Of Editing Needed
                         <input name="entry.356648441" required>
@@ -125,7 +125,7 @@
                         <input name="entry.1744879474">
                     </label>
                 </fieldset>
-                <fieldset class="full-row inquiry-branch" data-kind="Website Design" hidden disabled>
+                <fieldset class="full-row inquiry-branch" data-page="3" data-kind="Website Design" hidden disabled>
                     <legend>Website Design</legend>
                     <label>Type Of Website
                         <input name="entry.1595699733" required>
@@ -143,7 +143,7 @@
                         <input name="entry.1698204270">
                     </label>
                 </fieldset>
-                <fieldset class="full-row inquiry-branch" data-kind="Advice" hidden disabled>
+                <fieldset class="full-row inquiry-branch" data-page="4" data-kind="Advice" hidden disabled>
                     <legend>Advice</legend>
                     <label class="full-row">What Would You Like Help With?
                         <textarea name="entry.1891019605" required rows="2"></textarea>
@@ -155,59 +155,123 @@
                         <input name="entry.1540611486">
                     </label>
                 </fieldset>
-                <fieldset class="full-row inquiry-branch" data-kind="__other_option__" hidden disabled>
+                <fieldset class="full-row inquiry-branch" data-page="5" data-kind="__other_option__" hidden disabled>
                     <legend>Other Inquiry</legend>
                     <label class="full-row">Please Describe Your Inquiry
                         <textarea name="entry.1129953889" required rows="4"></textarea>
                     </label>
                 </fieldset>
-                <details class="full-row inquiry-extras">
-                    <summary>Additional Information (Optional)</summary>
-                    <div>
-                        <label class="full-row"><span id="help-prompt">How Can I Help You?</span>
-                            <textarea name="entry.839337160" rows="2"></textarea>
-                        </label>
-                        <label class="full-row">Inspiration Or Reference Links
-                            <textarea name="entry.573780246" rows="2"></textarea>
-                        </label>
-                        <label>Preferred Contact Method
-                            <select name="entry.1745300604">
-                                <option value="">Select (Optional)</option>
-                                <option>Email</option>
-                                <option>Text</option>
-                                <option>Phone</option>
-                            </select>
-                        </label>
-                        <label>How Did You Hear About Me?
-                            <select name="entry.445296389" id="referral-source">
-                                <option value="">Select (Optional)</option>
-                                <option>Instagram</option>
-                                <option>YouTube</option>
-                                <option>Google</option>
-                                <option>Friend Or Referral</option>
-                                <option>Previous Client</option>
-                                <option value="__other_option__">Other</option>
-                            </select>
-                        </label>
-                        <label class="full-row" id="other-referral" hidden>Other Referral Source
-                            <input name="entry.445296389.other_option_response" disabled>
-                        </label>
-                    </div>
-                </details>
-                <p class="full-row inquiry-note">Review your answers in Google Forms, then select Submit. Keep the prefilled link private.</p>
+                <div class="full-row inquiry-options">
+                    <details class="inquiry-extras">
+                        <summary>Additional Information (Optional)</summary>
+                        <div>
+                            <label class="full-row"><span id="help-prompt">How Can I Help You?</span>
+                                <textarea name="entry.839337160" rows="2"></textarea>
+                            </label>
+                            <label class="full-row">Inspiration Or Reference Links
+                                <textarea name="entry.573780246" rows="2"></textarea>
+                            </label>
+                            <label>Preferred Contact Method
+                                <select name="entry.1745300604">
+                                    <option value="">Select (Optional)</option>
+                                    <option>Email</option>
+                                    <option>Text</option>
+                                    <option>Phone</option>
+                                </select>
+                            </label>
+                            <label>How Did You Hear About Me?
+                                <select name="entry.445296389" id="referral-source">
+                                    <option value="">Select (Optional)</option>
+                                    <option>Instagram</option>
+                                    <option>YouTube</option>
+                                    <option>Google</option>
+                                    <option>Friend Or Referral</option>
+                                    <option>Previous Client</option>
+                                    <option value="__other_option__">Other</option>
+                                </select>
+                            </label>
+                            <label class="full-row" id="other-referral" hidden>Other Referral Source
+                                <input name="entry.445296389.other_option_response" disabled>
+                            </label>
+                        </div>
+                    </details>
+                    <details id="contracts" class="agreement-samples">
+                        <summary>Contracts</summary>
+                        <p class="inquiry-note">Select a blank template to preview it. I’ll confirm the final terms with you before booking.</p>
+                        <ol>
+                            <li>
+                                <button type="button" data-sample="portrait" aria-haspopup="dialog" aria-controls="sample-preview"
+                                    title="Preview Portrait &amp; Personal Photography Agreement" aria-label="Preview Portrait &amp; Personal Photography Agreement">
+                                    <span aria-hidden="true">01</span><span id="contract-portrait">Portrait &amp; Personal Photography Agreement</span>
+                                </button>
+                                <a href="https://docs.google.com/document/d/1LGmN7H-jZTInW7QOCgTypZ5im17jye10jpAbCg_da2A/edit" target="_blank" rel="noopener noreferrer"
+                                    title="Open Full Document" aria-describedby="contract-portrait">Open Full Document</a>
+                            </li>
+                            <li>
+                                <button type="button" data-sample="event" aria-haspopup="dialog" aria-controls="sample-preview"
+                                    title="Preview Event Photography Agreement" aria-label="Preview Event Photography Agreement">
+                                    <span aria-hidden="true">02</span><span id="contract-event">Event Photography Agreement</span>
+                                </button>
+                                <a href="https://docs.google.com/document/d/1-81wQEvofD2ZUQ_bV9A1lujxkm6-DVfar2kAfyuy-58/edit" target="_blank" rel="noopener noreferrer"
+                                    title="Open Full Document" aria-describedby="contract-event">Open Full Document</a>
+                            </li>
+                            <li>
+                                <button type="button" data-sample="commercial" aria-haspopup="dialog" aria-controls="sample-preview"
+                                    title="Preview Commercial &amp; Brand Photography Agreement" aria-label="Preview Commercial &amp; Brand Photography Agreement">
+                                    <span aria-hidden="true">03</span><span id="contract-commercial">Commercial &amp; Brand Photography Agreement</span>
+                                </button>
+                                <a href="https://docs.google.com/document/d/11iMRTJgf_t0kPxqiCFvtWrf9dqu3p4J5TSOj3OOlJUc/edit" target="_blank" rel="noopener noreferrer"
+                                    title="Open Full Document" aria-describedby="contract-commercial">Open Full Document</a>
+                            </li>
+                            <li>
+                                <button type="button" data-sample="license" aria-haspopup="dialog" aria-controls="sample-preview"
+                                    title="Preview Image License Agreement" aria-label="Preview Image License Agreement">
+                                    <span aria-hidden="true">04</span><span id="contract-license">Image License Agreement</span>
+                                </button>
+                                <a href="https://docs.google.com/document/d/1J1mbuP0FNzcPKCdXW0Bsxqg-6Hkp0inl7QvQDAeOz30/edit" target="_blank" rel="noopener noreferrer"
+                                    title="Open Full Document" aria-describedby="contract-license">Open Full Document</a>
+                            </li>
+                            <li>
+                                <button type="button" data-sample="release" aria-haspopup="dialog" aria-controls="sample-preview"
+                                    title="Preview Model &amp; Likeness Release" aria-label="Preview Model &amp; Likeness Release">
+                                    <span aria-hidden="true">05</span><span id="contract-release">Model &amp; Likeness Release</span>
+                                </button>
+                                <a href="https://docs.google.com/document/d/1ydn3gjJqEFWWd5tUwQyuqms4iuzFtWTN9QH4dQGGTfc/edit" target="_blank" rel="noopener noreferrer"
+                                    title="Open Full Document" aria-describedby="contract-release">Open Full Document</a>
+                            </li>
+                            <li>
+                                <button type="button" data-sample="collaboration" aria-haspopup="dialog" aria-controls="sample-preview"
+                                    title="Preview Creative Collaboration (TFP) Agreement" aria-label="Preview Creative Collaboration (TFP) Agreement">
+                                    <span aria-hidden="true">06</span><span id="contract-collaboration">Creative Collaboration (TFP) Agreement</span>
+                                </button>
+                                <a href="https://docs.google.com/document/d/1UYZenc59A1LvA3m8OKhI8fS5F4FwOgfx-6NI5TNznmg/edit" target="_blank" rel="noopener noreferrer"
+                                    title="Open Full Document" aria-describedby="contract-collaboration">Open Full Document</a>
+                            </li>
+                            <li>
+                                <button type="button" data-sample="change" aria-haspopup="dialog" aria-controls="sample-preview"
+                                    title="Preview Photography Change Order" aria-label="Preview Photography Change Order">
+                                    <span aria-hidden="true">07</span><span id="contract-change">Photography Change Order</span>
+                                </button>
+                                <a href="https://docs.google.com/document/d/1194yKRJV5hCoXJ07kg0M1Ht6gGfGvd1fQ4o1HyXnCE0/edit" target="_blank" rel="noopener noreferrer"
+                                    title="Open Full Document" aria-describedby="contract-change">Open Full Document</a>
+                            </li>
+                        </ol>
+                    </details>
+                    <details id="inquiry-review">
+                        <summary>Review Answers</summary>
+                        <dl id="inquiry-summary"></dl>
+                    </details>
+                </div>
+                <p class="full-row inquiry-note" role="status" id="send-status"></p>
                 <div class="contact-actions full-row">
-                    <button class="contact-control" type="submit">Review Inquiry <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+                    <button class="contact-control" id="send-inquiry" type="submit"><span>Submit Inquiry</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
                     <a class="contact-control" data-booking href="https://calendly.com/thedoshoots/30min" target="_blank" rel="noopener" title="Book A Call" aria-label="Book A Call"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>Book A Call</a>
                 </div>
             </form>
-            <section id="inquiry-review" aria-labelledby="review-heading" hidden>
-                <h2 id="review-heading" tabindex="-1">Review Your Inquiry</h2>
-                <p>Check your answers below. Select Next to review each section, then Submit on the last page. Keep the prefilled link private.</p>
-                <div class="contact-actions">
-                    <button type="button" class="contact-control" id="edit-inquiry">Edit Inquiry</button>
-                    <a class="contact-control" id="review-tab" target="_blank" rel="noreferrer">Open In A New Tab</a>
-                </div>
-                <iframe id="inquiry-result" referrerpolicy="no-referrer" title="Review And Submit Your Inquiry"></iframe>
+            <section id="inquiry-confirmation" aria-labelledby="confirmation-heading" hidden>
+                <h2 id="confirmation-heading" tabindex="-1">Inquiry Received</h2>
+                <p>Thanks for reaching out! I’ll review your inquiry and get back to you. Availability and pricing will be confirmed separately.</p>
+                <a class="contact-control" id="inquiry-call" href="https://calendly.com/thedoshoots/30min" target="_blank" rel="noopener noreferrer">Book A Call</a>
             </section>
             <noscript><a href="https://docs.google.com/forms/d/e/1FAIpQLScDb_rED6Yhch5NyzGZmKO_rNjGK6y7ZpfOf2-mS-5jS5yRuA/viewform">Complete The Inquiry In Google Forms</a></noscript>
         </div>
@@ -238,5 +302,21 @@
             </nav>
         </section>
     </main>
+    <dialog id="sample-preview" aria-labelledby="sample-title">
+        <div class="preview-bar">
+            <div>
+                <span>Sample Contract · For Review Only</span>
+                <h2 id="sample-title"></h2>
+            </div>
+            <button type="button" class="contact-control" id="sample-close" title="Close Preview" aria-label="Close Preview" autofocus>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg>
+            </button>
+        </div>
+        <div id="sample-document"></div>
+        <div class="preview-footer">
+            <p id="preview-status" role="status"></p>
+            <a id="open-document" target="_blank" rel="noopener noreferrer" title="Open Full Document" aria-describedby="sample-title">Open Full Document</a>
+        </div>
+    </dialog>
 </body>
 </html>
