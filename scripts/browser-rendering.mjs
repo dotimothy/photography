@@ -10,6 +10,10 @@ const base = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const pointCount = (page) => page.evaluate(() => starSystem.children
     .filter((object) => object.isPoints)
     .reduce((total, stars) => total + stars.geometry.attributes.position.count, 0));
+const sky = (page) => page.evaluate(() => {
+    const { auroraLight, auroraTime, fineDetail } = starSystem.getObjectByName('atmosphere').material.uniforms;
+    return { light: auroraLight.value, phase: auroraTime.value, detail: fineDetail.value };
+});
 async function openRendering(page, mobile) {
     await page.evaluate(() => {
         document.getElementById('space-intro').style.display = 'none';
@@ -35,6 +39,24 @@ try {
         await page.goto(`${base}/?mode=3d`, { waitUntil: 'networkidle' });
         await openRendering(page, mobile);
         await page.locator('#settings-performance-profile').selectOption('quality');
+        const intensity = page.getByLabel('Aurora Intensity');
+        assert.equal(await intensity.inputValue(), 'cinematic');
+        assert.equal((await sky(page)).detail, !mobile);
+        if (!mobile) {
+            await page.waitForFunction(() => auroraUniforms.auroraLight.value > auroraStrength.cinematic);
+            await page.evaluate(() => startExperience());
+        }
+        await page.waitForFunction(() => auroraUniforms.auroraLight.value === auroraStrength.cinematic);
+        const ambient = await sky(page);
+        await page.waitForFunction(phase => auroraUniforms.auroraTime.value > phase, ambient.phase);
+        await intensity.selectOption('off');
+        await page.waitForFunction(() => auroraUniforms.auroraLight.value === 0);
+        assert.equal(await page.evaluate(() => starSystem.getObjectByName('atmosphere').visible), true);
+        await intensity.selectOption('subtle');
+        await page.waitForFunction(() => auroraUniforms.auroraLight.value > 0);
+        assert.ok((await sky(page)).light < ambient.light);
+        await intensity.selectOption('intense');
+        await page.waitForFunction(light => auroraUniforms.auroraLight.value > light, ambient.light);
         assert.equal(await pointCount(page), 36000);
         assert.equal(await page.evaluate(() => asteroidSystem.userData.rocks.length), 128);
         for (const [density, count] of [['low', 32], ['medium', 64], ['ultra', 256], ['high', 128]]) {
@@ -58,7 +80,10 @@ try {
         assert.equal(await page.evaluate(() => asteroidSystem.userData.rocks.length), 64, 'Performance preset scales asteroid density');
         await page.locator('#render-asteroid-density').selectOption('high');
         const still = await page.evaluate(() => asteroidSystem.userData.rocks[0].rotation.x);
+        const stillSky = await sky(page);
+        assert.equal(stillSky.detail, false);
         await page.waitForTimeout(150);
+        assert.deepEqual(await sky(page), stillSky);
         assert.equal(await page.evaluate(() => asteroidSystem.userData.rocks[0].rotation.x), still);
         assert.ok(await page.evaluate((ratio) => renderer.getPixelRatio() < ratio, fullRatio));
         assert.match(await page.locator('#rendering-status').textContent(), /Motion is paused/);
@@ -73,9 +98,13 @@ try {
         await page.keyboard.press('ArrowRight');
         assert.equal(await page.locator('#render-brightness-value').textContent(), '55%');
         assert.ok(await page.evaluate(() => Math.abs(starSystem.getObjectByName('star-layer-0').material.opacity - 0.264) < 0.001));
-        await page.locator('#render-atmosphere').uncheck();
-        assert.equal(await page.evaluate(() => starSystem.getObjectByName('atmosphere').visible), false);
         await page.locator('#render-star-motion').uncheck();
+        const paused = await sky(page);
+        await page.waitForTimeout(150);
+        assert.deepEqual(await sky(page), paused);
+        await page.locator('#render-atmosphere').uncheck();
+        assert.equal(await intensity.isDisabled(), true);
+        assert.equal(await page.evaluate(() => starSystem.getObjectByName('atmosphere').visible), false);
         await page.locator('#render-camera-motion').uncheck();
         await page.locator('#render-asteroid-motion').uncheck();
         const pose = () => page.evaluate(() => [starSystem.rotation.y, camGroup.position.y, camGroup.rotation.z,
@@ -91,6 +120,8 @@ try {
 
         await page.reload({ waitUntil: 'networkidle' });
         await openRendering(page, mobile);
+        assert.equal(await intensity.inputValue(), 'intense');
+        assert.equal(await intensity.isDisabled(), true);
         assert.equal(await page.locator('#render-star-density').inputValue(), 'medium');
         assert.equal(await pointCount(page), 18000);
         assert.equal(await page.locator('#render-star-brightness').inputValue(), '55');
@@ -122,13 +153,18 @@ try {
         assert.equal(await page.locator('#render-star-brightness').inputValue(), '100');
         assert.equal(await page.locator('#settings-performance-profile').inputValue(), 'auto');
         assert.equal(await page.locator('#render-atmosphere').isChecked(), true);
+        assert.equal(await intensity.inputValue(), 'cinematic');
+        assert.equal(await intensity.isEnabled(), true);
         assert.equal(await page.locator('#render-asteroids').isChecked(), true);
         assert.equal(await page.locator('#render-asteroid-motion').isChecked(), true);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.locator('#settings-performance-profile').selectOption('quality');
         const reduced = await pose();
+        const reducedSky = await sky(page);
         await page.waitForTimeout(150);
         assert.deepEqual(await pose(), reduced);
+        assert.deepEqual(await sky(page), reducedSky);
+        assert.equal(reducedSky.light, ambient.light);
         assert.match(await page.locator('#rendering-status').textContent(), /reduced-motion preference/);
         assert.deepEqual(errors, []);
         console.log(`${mobile ? 'Mobile' : 'Desktop'} rendering controls, persistence, motion, and GPU cleanup passed.`);

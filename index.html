@@ -585,7 +585,7 @@
     }
 
     .primary-destinations { display: flex; gap: 6px; z-index: 1; }
-    .primary-destinations .camera-key { background: transparent; border-color: transparent; }
+    .browsing-photos .primary-destinations .camera-key { background: transparent; border-color: transparent; }
     .controls-container.expanded .primary-destinations { visibility: hidden; }
 
     @media (min-width: 769px) and (pointer: fine) {
@@ -1878,6 +1878,15 @@
                         <span class="setting-label">Atmospheric Glow</span>
                         <input type="checkbox" id="render-atmosphere" data-render-setting="atmosphere" checked>
                     </label>
+                    <div class="setting-row">
+                        <label class="setting-label" for="render-aurora">Aurora Intensity</label>
+                        <select class="setting-select" id="render-aurora" data-render-setting="aurora">
+                            <option value="off">Off</option>
+                            <option value="subtle">Subtle</option>
+                            <option value="cinematic" selected>Cinematic</option>
+                            <option value="intense">Intense</option>
+                        </select>
+                    </div>
                     <label class="setting-row" for="render-asteroids">
                         <span class="setting-label">Asteroid Field</span>
                         <input type="checkbox" id="render-asteroids" data-render-setting="asteroids" checked>
@@ -1897,7 +1906,7 @@
                         <input type="checkbox" id="render-asteroid-motion" data-render-setting="asteroidMotion" checked>
                     </label>
                     <label class="setting-row" for="render-star-motion">
-                        <span class="setting-label">Star Drift</span>
+                        <span class="setting-label">Star Drift &amp; Aurora Motion</span>
                         <input type="checkbox" id="render-star-motion" data-render-setting="starMotion" checked>
                     </label>
                     <label class="setting-row" for="render-camera-motion">
@@ -2137,11 +2146,19 @@
     <script>
         // --- GLOBAL STATE ---
         const renderingDefaults = Object.freeze({
-            density: 'high', brightness: 100, atmosphere: true, asteroids: true, asteroidDensity: 'high',
+            density: 'high', brightness: 100, atmosphere: true, aurora: 'cinematic', asteroids: true, asteroidDensity: 'high',
             starMotion: true, asteroidMotion: true, cameraMotion: true, highQualityReflections: false
         });
         const starCounts = Object.freeze({ off: 0, low: 8000, medium: 18000, high: 36000, ultra: 65000 });
         const asteroidCounts = Object.freeze({ low: 32, medium: 64, high: 128, ultra: 256 });
+        const auroraStrength = Object.freeze({ off: 0, subtle: 0.22, cinematic: 0.68, intense: 1.55 });
+        // Keep the sky's phase across quality and density changes.
+        const auroraUniforms = {
+            auroraTime: { value: 0 },
+            auroraLight: { value: 0 },
+            fineDetail: { value: true }
+        };
+        let auroraArrival = null;
         const sceneMotionPreference = matchMedia('(prefers-reduced-motion: reduce)');
         const state = {
             is3D: true,
@@ -2390,6 +2407,7 @@
 
         function applyRendererPerformanceProfile(profile = window.SitePerformance?.current) {
             if (!renderer || !profile) return;
+            auroraUniforms.fineDetail.value = !phoneLayout.matches && profile.effects !== 'low';
             const viewport = viewportSize();
             const deviceRatio = window.devicePixelRatio || 1;
             const scale = phoneLayout.matches && profile.selectedProfile === 'auto' ? mobileResolution : 1;
@@ -2530,6 +2548,8 @@
                 const saved = JSON.parse(localStorage.getItem('portfolioRendering') || '{}');
                 if (!saved || typeof saved !== 'object') return;
                 if (Object.hasOwn(starCounts, saved.density)) state.rendering.density = saved.density;
+                if (typeof saved.aurora === 'string' && Object.hasOwn(auroraStrength, saved.aurora))
+                    state.rendering.aurora = saved.aurora;
                 if (Object.hasOwn(asteroidCounts, saved.asteroidDensity)) state.rendering.asteroidDensity = saved.asteroidDensity;
                 if (typeof saved.brightness === 'number' && Number.isFinite(saved.brightness))
                     state.rendering.brightness = Math.round(Math.min(150, Math.max(50, saved.brightness)) / 5) * 5;
@@ -2559,6 +2579,7 @@
             });
             const brightness = document.getElementById('render-star-brightness');
             if (brightness) brightness.disabled = state.rendering.density === 'off';
+            document.getElementById('render-aurora').disabled = !state.rendering.atmosphere;
             const asteroidDensity = document.getElementById('render-asteroid-density');
             if (asteroidDensity) asteroidDensity.disabled = !state.rendering.asteroids;
             const output = document.getElementById('render-brightness-value');
@@ -4130,6 +4151,7 @@
                 frameMobileScene();
 
                 // If returning to 3D and haven't explored, show welcome
+                auroraArrival = state.hasExplored ? performance.now() : null;
                 if (!state.hasExplored) {
                     els.welcome.classList.remove('hidden');
                 }
@@ -4163,6 +4185,7 @@
 
             // Sweep down through the orbiting prints and settle behind the camera.
             if (camera && controls) {
+                auroraArrival = performance.now();
                 if (window.PrintOrbit) window.PrintOrbit.arrive();
                 else { camera.position.set(0, 0, -25); controls.target.set(0, -0.5, -2); controls.update(); }
             }
@@ -4324,6 +4347,21 @@
             return new THREE.CanvasTexture(canvas);
         }
 
+        function updateAurora(now, delta, motion) {
+            // Let the light settle as the camera flight ends. Never flash on resume.
+            if (!motion) auroraArrival = null;
+            let reveal = 0;
+            if (motion && !state.hasExplored) reveal = 1;
+            else if (auroraArrival !== null) {
+                reveal = 1 - THREE.MathUtils.smoothstep(now - auroraArrival, 700, 3050);
+                if (!reveal) auroraArrival = null;
+            }
+            const { auroraTime, auroraLight } = auroraUniforms;
+            auroraLight.value = auroraStrength[state.rendering.aurora] * (1 + 0.85 * reveal);
+            if (motion && state.rendering.atmosphere && auroraLight.value)
+                auroraTime.value += delta * 0.00019;
+        }
+
         function createStarfield() {
             // Settings can rebuild this scene repeatedly; release the previous GPU resources.
             const rotation = starSystem?.rotation.y || 0;
@@ -4344,26 +4382,56 @@
             starSystem.rotation.y = rotation;
             scene.add(starSystem);
 
-            // A seamless, very low-contrast sky surrounds every viewing angle. Broad cool
-            // haze and a trace of copper echo the camera's finish without lighting the model.
+            // Draw the curtains on the existing sky sphere, behind the prints and stars.
             const skyMaterial = new THREE.ShaderMaterial({
                 uniforms: {
+                    ...auroraUniforms,
                     midnight: { value: new THREE.Color(0x050810).convertSRGBToLinear() },
                     blue: { value: new THREE.Color(0x1b304a).convertSRGBToLinear() },
                     copper: { value: new THREE.Color(0x30241e).convertSRGBToLinear() }
                 },
                 vertexShader: `
                     varying vec3 skyDirection;
+                    varying vec3 screenPosition;
                     void main() {
                         skyDirection = position;
                         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                        screenPosition = gl_Position.xyw;
                     }
                 `,
                 fragmentShader: `
                     uniform vec3 midnight;
                     uniform vec3 blue;
                     uniform vec3 copper;
+                    uniform float auroraTime;
+                    uniform float auroraLight;
+                    uniform bool fineDetail;
                     varying vec3 skyDirection;
+                    varying vec3 screenPosition;
+
+                    // Whole angular harmonics meet seamlessly at the back of the sphere.
+                    // A narrow luminous hem fades upward into taller, irregular rays.
+                    vec3 curtain(float angle, float altitude, float t) {
+                        float fold = angle * 7.0 + 1.6 * sin(angle * 4.0 + t) - t;
+                        float ripple = sin(3.0 * fold + 0.7 * sin(angle * 27.0 + t));
+                        float base = 0.138 + 0.12 * sin(fold) + 0.026 * ripple;
+                        float h = altitude - base;
+                        float ray = angle + 0.042 * sin(2.0 * fold + t) + 0.16 * altitude * altitude;
+                        float strands = 0.65 + 0.17 * sin(77.0 * ray + t) + 0.10 * sin(163.0 * ray - t);
+                        if (fineDetail) {
+                            strands += 0.07 * sin(346.0 * ray + ripple) + 0.04 * sin(567.0 * ray - t);
+                        }
+                        float height = 0.16 + 0.11 * strands + 0.055 * sin(fold + t);
+                        float veil = smoothstep(-0.055, 0.04, h) * exp(-max(0.0, h) / height);
+                        float edge = exp(-abs(h) * 24.0);
+                        float glow = exp(-abs(h) * 8.0);
+                        vec3 green = vec3(0.018, 0.62, 0.34);
+                        vec3 teal = vec3(0.012, 0.28, 0.55);
+                        vec3 violet = vec3(0.24, 0.048, 0.53);
+                        vec3 tint = mix(green, teal, 0.5 + 0.5 * sin(angle * 5.0 + t));
+                        tint = mix(tint, violet, smoothstep(0.07, 0.32, h));
+                        return tint * (0.14 * glow + strands * (0.48 * edge + veil));
+                    }
                     void main() {
                         vec3 d = normalize(skyDirection);
                         float sweep = d.y + 0.3 * d.x - 0.12 * sin(d.z * 4.0 + d.x * 3.0);
@@ -4373,6 +4441,17 @@
                         float warm = exp(-pow(d.y + 0.28, 2.0) * 12.0) * smoothstep(-0.1, 0.85, d.x);
                         vec3 color = mix(midnight, blue, cool);
                         color = mix(color, copper, warm * 0.48);
+                        if (auroraLight > 0.0 && abs(d.y) < 0.85) {
+                            vec2 screen = screenPosition.xy / screenPosition.z;
+                            float focus = smoothstep(0.18, 0.93, length(screen));
+                            float fade = 1.0 - smoothstep(0.5, 0.85, abs(d.y));
+                            float angle = atan(d.x, d.z);
+                            vec3 lights = curtain(angle, d.y, auroraTime);
+                            if (fineDetail) {
+                                lights += 0.34 * curtain(angle + 1.8, d.y - 0.115, -0.7 * auroraTime);
+                            }
+                            color += lights * auroraLight * fade * mix(0.06, 1.0, focus);
+                        }
                         gl_FragColor = vec4(color, 1.0);
                         #include <encodings_fragment>
                     }
@@ -6717,12 +6796,14 @@
                 camGroup.rotation.z = Math.sin(cameraMotionTime * 0.0002) * 0.004;
             }
 
-            if (starSystem && decorativeAnimations && state.rendering.starMotion) {
+            const skyMotion = decorativeAnimations && state.rendering.starMotion;
+            if (starSystem && skyMotion) {
                 // Gentle, frame-rate-independent drift; quality settings can freeze it.
                 const previous = starSystem.userData.lastFrame ?? now;
                 starSystem.rotation.y += Math.min((now - previous) / 1000, 0.05) * 0.003;
                 starSystem.userData.lastFrame = now;
             }
+            updateAurora(now, motionDelta, skyMotion);
 
             const closeToCamera = state.rendering.highQualityReflections && !cameraTravel && !cameraLensTween &&
                 !orbitFlying && (cameraInspection !== null || (window.PrintOrbit?.mode === 'home' &&

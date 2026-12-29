@@ -26,12 +26,23 @@ body.orbit-live .orbit-rail { opacity: 1; visibility: visible; }
 body.camera-inspecting .orbit-rail,
 body.browsing-photos .orbit-rail { opacity: 0; visibility: hidden; }
 .orbit-rail-list {
+    position: relative;
     width: max-content;
     margin: 0;
     padding: 0;
     list-style: none;
     border-left: 1px solid rgba(160, 205, 230, .24);
     pointer-events: auto;
+}
+/* Keep the collection names legible as bright curtains pass behind them. */
+.orbit-rail-list::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -32px -28px -32px -42px;
+    pointer-events: none;
+    background: linear-gradient(90deg, #030c1cec 0%, #030c1ccc 76%, transparent);
+    mask-image: linear-gradient(transparent, black 13%, black 87%, transparent);
 }
 .orbit-rail-item {
     display: flex;
